@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>수중 사진 어류 탐지</title>
+<meta name="claude:search" content="수중 사진에서 물고기 위치를 찾는 모델을 만든 과정과 결과를 정리한 한국어 보고서. 이전 모델과 새 모델의 비교, 겹친 물고기를 나눈 방법, 오탐이 생기는 이유, 확대·보정, 프로그램 구조를 사진과 막대로 보여 준다. 바다색 머리와 산호색 강조의 읽기용 페이지. 물체 탐지 프로젝트 보고서, SUIM fish detection report.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+KR:wght@400;500;700&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#061c2b);--ink:light-dark(#0c2330,#e8f3f8);--soft:light-dark(#4a6472,#a3bdca);--sea:light-dark(#0a6296,#0a4a72);--mist:light-dark(#e3f3fa,#0b2c41);--line:light-dark(#c4dde8,#1d4258);--old:light-dark(#8fb3c4,#557a8d);--new:light-dark(#d93a25,#ff6a54)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:16px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16.5px/1.7 "IBM Plex Sans KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;word-break:keep-all;overflow-wrap:break-word;overflow-x:clip}
+.band{padding:clamp(32px,5vw,68px) max(5vw,16px)}
+.in{max-width:1120px;margin:auto}
+header{background:var(--sea);color:#fff}
+h1{font-size:clamp(32px,5.2vw,52px);line-height:1.15;margin:0 0 16px;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+h2{font-size:clamp(25px,3.4vw,36px);line-height:1.25;margin:0 0 14px;letter-spacing:-.015em;text-wrap:balance}
+h3{font-size:19px;line-height:1.4;margin:0 0 6px}
+p{margin:0 0 14px;max-width:42em}
+img{display:block;width:100%;height:auto}
+figure{margin:0}figcaption{font-size:14.5px;line-height:1.55;margin-top:8px;color:var(--soft)}
+header figcaption{color:#fff}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:clamp(12px,2.5vw,32px)}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero b{font-size:17px}
+.mist{background:var(--mist)}
+nav{display:flex;gap:22px;overflow-x:auto;margin-top:24px;white-space:nowrap}
+nav a{color:#fff;flex:none;padding:10px 0;text-underline-offset:5px}
+a:focus-visible{outline:3px solid var(--new);outline-offset:3px}
+.bars{display:grid;gap:22px;margin:26px 0}
+.bars>div{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:4px 24px;align-items:center;border-top:1px solid var(--line);padding-top:18px}
+.r{display:flex;align-items:center;gap:10px;font-variant-numeric:tabular-nums;font-size:15px;line-height:1.5}
+.r i{height:16px;border-radius:0 4px 4px 0;background:var(--old);flex:none;min-width:2px}
+.r.n i{background:var(--new)}.r.n{font-weight:700}
+.t{flex:1;display:flex;align-items:center;gap:10px}.r em{font-style:normal;width:3.6em;flex:none}
+small{font-size:14px;line-height:1.5;color:var(--soft);display:block;font-weight:400}
+ol.flow{list-style:none;padding:0;margin:24px 0 36px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:4px}
+.flow li{background:var(--sea);color:#fff;padding:16px 18px;font-size:15px;line-height:1.5}.flow b{display:block;font-size:17px}
+table{border-collapse:collapse;width:100%;font-size:15.5px}
+th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line);vertical-align:top}
+code{font:.92em ui-monospace,Consolas,monospace;overflow-wrap:anywhere}
+.big{font-size:clamp(40px,6vw,64px);line-height:1;font-weight:700;color:var(--new);margin:0 0 8px;font-variant-numeric:tabular-nums}
+.gap{margin-top:36px}
+@media(max-width:760px){.hero,.three,.stackable{grid-template-columns:minmax(0,1fr)}.bars>div{grid-template-columns:minmax(0,1fr)}ol.flow{grid-template-columns:repeat(2,minmax(0,1fr))}}
+</style>
+</head>
+<body>
+
+<header class="band"><div class="in">
+<div class="hero">
+<div>
+<h1>겹친 물고기를 나누자 헛짚는 사진이 절반으로 줄었다</h1>
+<p>수중 사진 데이터 SUIM으로 물고기 위치를 찾는 모델을 만들었습니다. 첫 모델은 붙어 있는 두 마리를 하나로 묶고, 불가사리도 물고기로 잡았습니다. 정답을 고쳐 다시 가르친 결과가 오른쪽 사진입니다.</p>
+<p>대신 새 모델은 놓치는 물고기가 조금 늘었고, 큰 물고기 떼는 여전히 묶습니다.</p>
+</div>
+<div class="two">
+<figure><img src="before.jpg" width="720" height="880" alt="이전 모델: 나비고기 두 마리와 노란 줄무늬 물고기 두 마리가 각각 상자 하나로 묶이고 불가사리에도 상자가 있다"><figcaption><b>이전 모델</b><br>두 마리씩 상자 하나, 불가사리도 물고기</figcaption></figure>
+<figure><img src="after.jpg" width="720" height="880" alt="새 모델: 겹친 물고기에 각각 상자가 있고 불가사리에는 상자가 없다"><figcaption><b>새 모델</b><br>한 마리씩 상자 하나, 불가사리는 제외</figcaption></figure>
+</div>
+</div>
+<nav aria-label="목차"><a href="#compare">모델 비교</a><a href="#how">고친 방법</a><a href="#wrong">오탐의 이유</a><a href="#view">확대·보정</a><a href="#program">프로그램</a><a href="#next">다음 단계</a></nav>
+</div></header>
+
+<section class="band" id="compare"><div class="in">
+<h2>오탐과 묶임은 줄고, 놓침은 조금 늘었다</h2>
+<p>학습에 쓰지 않은 TEST 사진 110장으로 두 모델을 똑같이 채점했습니다. 상자가 정답과 절반 이상 겹치면 맞은 것으로 셉니다.</p>
+<div class="bars" id="bars"></div>
+<p><small>겹쳐 만든 쌍은 새 모델이 연습한 사진과 같은 방법으로 만들어 새 모델에 유리합니다. 실제 사진에서의 실력은 ‘실제로 맞닿은 묶음’에 더 가깝습니다. 채점에는 물고기를 나눈 새 정답을 썼습니다. 처음 정답으로 채점한 이전 모델의 AP50은 0.768이었습니다.</small></p>
+</div></section>
+
+<section class="band mist" id="how"><div class="in">
+<h2>모델이 아니라 정답이 두 마리를 묶고 있었다</h2>
+<p>SUIM에는 물고기마다의 상자가 없고, 픽셀마다 ‘어류’라고 칠한 마스크만 있습니다. 처음에는 이어진 픽셀 덩어리마다 상자를 하나씩 만들었습니다. 그래서 몸이 닿은 두 마리는 정답부터 하나였고, 모델은 배운 대로 답했습니다.</p>
+<div class="gap two stackable">
+<figure><img src="split1.jpg" width="838" height="360" loading="lazy" alt="맞닿은 줄무늬 물고기 두 마리가 빨강과 노랑으로 나뉜 모습"></figure>
+<figure><img src="split2.jpg" width="996" height="360" loading="lazy" alt="이어진 물고기 세 마리가 세 가지 색으로 나뉜 모습"></figure>
+</div>
+<div class="gap three">
+<div><h3>1. 가는 연결부에서 정답을 나눴다</h3><p>opening의 원리로 458덩어리를 나눴습니다. 꼬리까지 잘리지 않도록 양쪽 몸통이 충분히 두껍고 클 때만 나눕니다. closing은 떨어진 것을 붙이는 연산이라 쓰지 않았습니다.</p></div>
+<div><h3>2. 겹친 사진을 만들어 가르쳤다</h3><p>넓게 겹친 물고기는 마스크만으로 나눌 수 없습니다. 물고기를 오려 겹쳐 붙이면 어디까지가 한 마리인지 정확히 알 수 있어, 학습 사진의 절반에 섞었습니다.</p></div>
+<div><h3>3. 묶음 상자를 풀었다</h3><p>모델이 두 마리를 따로 찾고도 큰 묶음 상자에 밀려 지워지는 경우가 있었습니다. 큰 상자 안에 서로 다른 물고기가 둘 이상이면 개별 상자를 남깁니다.</p></div>
+</div>
+<figure class="gap"><img src="overlap.jpg" width="968" height="360" loading="lazy" alt="물고기를 오려 겹쳐 붙인 연습 사진 두 장과 각 물고기의 정답 상자"><figcaption>물고기를 겹쳐 붙인 연습 사진과 정답 상자</figcaption></figure>
+</div></section>
+
+<section class="band" id="wrong"><div class="in">
+<h2>틀린 상자의 절반은 물고기 위에 있었다</h2>
+<p>새 모델이 TEST에서 그린 상자 405개 중 117개가 틀렸습니다. 틀린 상자가 무엇 위에 있는지 마스크로 세고, 물고기 정답과 겹치지 않는 57개는 직접 눈으로 확인했습니다.</p>
+<div class="gap three">
+<div><p class="big">60개</p><h3>물고기는 찾았지만 상자가 다름</h3><p>무리를 하나로 묶거나 상자 크기가 정답과 어긋났습니다. 정답 자체가 덜 나뉘어 틀린 것으로 세어졌을 수도 있습니다.</p></div>
+<div><p class="big">약 26개</p><h3>정답에서 빠진 진짜 물고기</h3><p>모델은 맞게 찾았지만 마스크에 칠해져 있지 않았습니다. 이 가운데 12개는 사진 한 장에서 나왔습니다. 실제 정확도는 71%보다 높다고 볼 수 있습니다.</p></div>
+<div><p class="big">약 31개</p><h3>진짜 착각</h3><p>산호, 다이버의 오리발, 로봇, 난파선 등입니다. 흐려서 판단하기 어려운 것도 넣었습니다. 모델이 ‘어류’만 배우고 다른 물체의 이름은 배우지 않은 영향으로 보입니다.</p></div>
+</div>
+<div class="gap two">
+<figure><img src="missing.jpg" width="616" height="408" loading="lazy" alt="정답 마스크에서 빠진 물고기 여섯 마리"><figcaption>정답에서 빠져 틀린 것으로 세어진 물고기</figcaption></figure>
+<figure><img src="mistake.jpg" width="616" height="408" loading="lazy" alt="물고기로 착각한 산호, 오리발, 로봇, 난파선, 해초"><figcaption>물고기로 착각한 산호, 오리발, 로봇, 난파선, 해초</figcaption></figure>
+</div>
+<h3 class="gap">확신도 기준을 높이면 오탐은 줄지만 더 많이 놓친다</h3>
+<table><thead><tr><th>기준</th><th>틀린 상자</th><th>정확한 비율</th><th>찾아낸 비율</th></tr></thead>
+<tbody><tr><td>0.75 (기본)</td><td>117개</td><td>71%</td><td>69%</td></tr><tr><td>0.90</td><td>56개</td><td>81%</td><td>57%</td></tr><tr><td>0.95</td><td>38개</td><td>84%</td><td>49%</td></tr></tbody></table>
+</div></section>
+
+<section class="band mist" id="view"><div class="in">
+<h2>찾은 물고기는 한 마리씩 크게, 무늬가 보이게</h2>
+<p>물고기를 잘라 확대하고 물빛 줄이기, 대비 높이기, 무늬와 윤곽 강조를 적용합니다. 왼쪽이 원본, 오른쪽이 보정본입니다.</p>
+<div class="gap two stackable">
+<figure><img src="fish1.jpg" width="1200" height="398" loading="lazy" alt="파란 등과 주황 몸통의 물고기 원본과 비늘이 또렷해진 보정본"></figure>
+<figure><img src="fish2.jpg" width="1200" height="329" loading="lazy" alt="노란 줄무늬 물고기 원본과 줄무늬가 또렷해진 보정본"></figure>
+</div>
+<div class="gap two stackable">
+<div><h3>작은 물고기에는 효과가 없다</h3><p>긴 변이 50픽셀보다 짧으면 색만 진해지고 여전히 흐릿합니다. 그래서 확대하지 않고 개수만 알려줍니다. 보정본은 색이 실제와 다를 수 있어 원본을 나란히 둡니다.</p></div>
+<div><h3>noise 제거는 탐지 전에 하지 않는다</h3><p>이전 모델로 시험하니 세 방법 모두 정확도가 떨어졌습니다. TEST AP50은 원본이 0.768, noise를 제거한 사진은 0.745~0.756이었습니다. 확대해서 볼 때만 켜고 끌 수 있게 했습니다.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="program"><div class="in">
+<h2>사진만 넣으면 위치와 확대 사진이 나온다</h2>
+<ol class="flow"><li><b>사진 넣기</b>jpg, png, webp, bmp 여러 장</li><li><b>후보 찾기</b>모델이 상자와 확신도 계산</li><li><b>상자 정리</b>묶음 풀기, 중복 제거</li><li><b>결과 보기</b>위치 표시, 한 마리씩 확대·보정</li></ol>
+<div class="two stackable">
+<div><h3>모델과 데이터</h3>
+<p>일반 사물 사진으로 미리 학습된 Faster R-CNN을 SUIM 사진으로 추가 학습했습니다. 학습 1,202장, 검증 213장, TEST 110장입니다. RTX 6000 Ada 한 장에서 12번 반복했고, 한 번에 약 1분 30초가 걸렸습니다.</p>
+<p>학습용 사진에는 TEST와 같거나 비슷한 사진이 섞여 있었습니다. 그대로 두면 본 문제로 채점하게 되므로 73장을 학습과 검증에서 뺐습니다.</p>
+<h3>바꿔 볼 수 있는 값</h3>
+<table><tbody><tr><td><code>my_conf</code></td><td>확신도 기준. 높이면 오탐이 줄고 놓침이 는다</td></tr><tr><td><code>max_show</code></td><td>사진마다 확대해 보여 줄 물고기 수</td></tr><tr><td><code>strength</code></td><td>보정 강도. 0은 원본, 1은 가장 강함</td></tr><tr><td><code>denoise</code></td><td>확대 사진의 noise 제거 켜기</td></tr></tbody></table></div>
+<div><h3>파일별 역할</h3>
+<table><tbody id="files"></tbody></table></div>
+</div>
+</div></section>
+
+<section class="band mist" id="next"><div class="in">
+<h2>다음은 물고기가 아닌 것의 이름을 가르칠 차례</h2>
+<div class="two stackable">
+<div><h3>먼저: 착각 줄이기</h3><p>다이버, 난파선, 로봇, 산호초를 별도 이름으로 함께 가르칩니다. SUIM 마스크에 이미 정답이 있어 새 데이터가 필요 없습니다. 효과는 다시 학습해 봐야 알 수 있습니다.</p></div>
+<div><h3>그다음: 어종 구분</h3><p>SUIM에는 어종 이름이 없어 어종별 사진이 따로 필요합니다. 지금 붙이면 물고기로 착각한 산호에도 어종 이름이 붙을 수 있어 뒤로 미뤘습니다.</p></div>
+</div>
+<h3 class="gap">아직 못 하는 것</h3>
+<p>상자 수는 마릿수가 아닙니다. 빽빽한 물고기 떼는 상자 하나로 묶입니다. 정답으로 쓴 범주가 ‘어류·척추동물’이라 거북이나 상어도 함께 잡힙니다. 수족관이나 낚시 사진처럼 분위기가 다른 사진은 시험하지 않았습니다.</p>
+<p><small>데이터: SUIM (Segmentation of Underwater Imagery). 맨 위 비교 사진과 확대 예시는 인터넷에서 받은 시험용 사진이며, SUIM에 포함된 사진이 아닙니다.</small></p>
+</div></section>
+
+<script>
+{
+const rows=[
+['어류 없는 사진의 오탐','44장 중 물고기를 잘못 표시한 사진. 짧을수록 좋음',26/44,13/44,'26장','13장'],
+['실제로 맞닿은 묶음을 나눔','TEST에 있던 25개 묶음',4/25,9/25,'4개','9개'],
+['겹쳐 만든 쌍을 나눔','TEST 물고기로 만든 146쌍',3/146,135/146,'3쌍','135쌍'],
+['정확한 비율','모델이 그린 상자 중 맞은 비율',.697,.711,'70%','71%'],
+['찾아낸 비율','정답 418개 중 찾은 비율',.737,.689,'74%','69%'],
+['AP50','찾은 비율과 정확한 비율을 합친 점수. 1이 만점',.730,.718,'0.730','0.718']];
+const bar=(c,n,v,t)=>`<div class="r ${c}"><em>${n}</em><span class="t"><i style="width:${(v*78).toFixed(1)}%"></i>${t}</span></div>`;
+document.getElementById('bars').innerHTML=rows.map(([a,s,x,y,p,q])=>`<div><div><h3>${a}</h3><small>${s}</small></div><div>${bar('','이전',x,p)}${bar('n','새 모델',y,q)}</div></div>`).join('');
+const files=[['fish_detection.ipynb','실제로 쓰는 화면'],['fishdet.py','탐지, 상자 정리, 확대·보정'],['prepare.py','마스크를 상자로 변환, 비슷한 사진 제외'],['prepare_v2.py','맞닿은 물고기를 나눈 정답 만들기'],['splitfish.py','가는 연결부에서 덩어리 나누기'],['overlap.py','겹친 연습 사진 만들기'],['train.py','모델 학습'],['compare.py','두 모델 비교'],['false_alarms.py','오탐 원인 집계']];
+document.getElementById('files').innerHTML=files.map(([f,d])=>`<tr><td><code>${f}</code></td><td>${d}</td></tr>`).join('');
+}
+</script>
+</body>
+</html>
