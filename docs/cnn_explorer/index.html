@@ -1,0 +1,667 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>물고기 CNN 탐색기</title>
+<meta name="claude:search" content="물고기 사진 한 장이 합성곱 신경망을 거쳐 Mola와 Pabda 점수가 되는 과정을 칸마다 눌러 보는 한국어 학습 페이지. 출력값을 먼저 예측한 뒤 실제 계산과 대조하고, 사진을 붓으로 가려 예측이 바뀌는지 실험하고, 바탕을 바꿔 다시 학습한 모델과 비교하며, 과제 여덟 개와 학습 기록을 남긴다. 청록색 바탕에 층별 흑백 특징 지도가 놓여 있다. CNN explainer, convolution visualizer.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Do+Hyeon&family=IBM+Plex+Sans+KR:wght@400;600&display=swap">
+<style>
+:root{color-scheme:light dark;
+--tray:light-dark(#35b4e2,#07394f);--ink:light-dark(#06202d,#e9f5fa);--paper:light-dark(#fff,#0a1c26);
+--soft:light-dark(#e4eef0,#16323f);--line:light-dark(#9db3bb,#3b5a68);--mute:light-dark(#43606c,#a5bfca);
+--gill:light-dark(#c92f20,#ff7a68);--neg:light-dark(#1463b8,#6db1ff);--on:light-dark(#fff,#06202d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--tray);color:var(--ink);font:16px/1.6 "IBM Plex Sans KR","Malgun Gothic","Apple SD Gothic Neo",sans-serif;overflow-x:clip;overflow-anchor:none;word-break:keep-all;overflow-wrap:anywhere}
+.band{padding:20px max(16px,calc((100vw - 1240px)/2))}
+h1{font:400 clamp(32px,5vw,48px)/1.05 "Do Hyeon","Malgun Gothic",sans-serif;margin:0 0 8px}
+h2{font-size:20px;line-height:1.3;margin:0 0 8px}
+p{margin:0 0 10px;max-width:66ch}
+small,.note{font-size:14px;color:var(--mute)}
+#net .note,.top .note{color:inherit}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+.b{min-height:44px;padding:6px 14px;border:1.5px solid var(--ink);border-radius:4px;background:transparent}
+.b:hover{background:var(--soft)}
+.b.go{background:var(--ink);color:var(--paper)}
+.b:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--gill);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+canvas{display:block;width:100%;height:auto;image-rendering:pixelated}
+
+.top{display:grid;gap:14px;padding-block:28px 12px}
+.photos{display:flex;gap:6px;overflow-x:auto;padding:4px}
+.photos button{flex:none;width:54px;padding:3px 3px 0;border:0;border-radius:4px;background:transparent;font-size:14px;line-height:1.7}
+.photos [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.steps{display:flex}
+.steps button{width:44px;height:44px;border:1.5px solid var(--ink);margin-right:-1.5px;background:transparent}
+.steps [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+
+.lab{display:grid;gap:20px;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);align-items:start}
+aside{display:grid;gap:20px}
+.panel{background:var(--paper);border-radius:6px;padding:18px;container-type:inline-size}
+
+#net{position:relative}
+#wires{position:absolute;inset:0;width:100%;height:100%;pointer-events:none}
+.op{position:relative;z-index:1;width:fit-content;background:var(--tray);padding-right:6px;margin:12px 0 5px;font-size:14px;line-height:1.4}
+.op b{font-size:16px}
+.maps{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:5px;justify-items:center}
+.map{position:relative;display:block;padding:0;border:0;background:#000;width:100%;cursor:crosshair}
+.map i,.big i{position:absolute;display:none;pointer-events:none;box-shadow:0 0 0 2px #fff,0 0 0 3px #06202d}
+.map i.me,.big i{box-shadow:0 0 0 2px #ff4a36,0 0 0 3px #fff}
+.map.on{outline:3px solid var(--gill);outline-offset:1px}
+[data-l=p1] .map,[data-l=c2] .map{width:76%}[data-l=p2] .map{width:52%}
+.first{display:grid;grid-template-columns:1.4fr 1fr 1fr 1fr;gap:8px;align-items:end}
+.first span{display:block;font-size:14px}
+.scores{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:26px}
+.scores button{text-align:left;border:0;border-radius:6px;padding:10px 14px;background:var(--paper)}
+.scores .on{outline:3px solid var(--gill)}
+.scores strong{display:block;font-size:26px;line-height:1.2;font-variant-numeric:tabular-nums}
+.bar{height:8px;background:var(--soft);margin-top:6px}.bar u{display:block;height:100%;background:var(--ink)}
+
+.tabs{display:grid;grid-template-columns:repeat(8,1fr);margin-bottom:14px}
+.tabs button{min-height:44px;padding:0;margin-bottom:-1.5px;border:1.5px solid var(--ink);margin-right:-1.5px;background:transparent}
+.tabs [aria-selected=true]{background:var(--ink);color:var(--paper)}
+.tabs .ok::after{content:" ✓"}
+.opt{display:flex;gap:10px;align-items:center;min-height:44px;cursor:pointer}
+.opt input{width:20px;height:20px;accent-color:var(--gill);flex:none}
+.fb{border-top:1.5px solid var(--ink);margin-top:14px;padding-top:12px}
+.good{color:var(--ink);font-weight:600}.bad{color:var(--gill);font-weight:600}
+input[type=text]{width:7.5em;min-height:44px;padding:4px 10px;border:1.5px solid var(--ink);border-radius:4px;background:var(--paper)}
+textarea{display:block;width:100%;min-height:84px;padding:10px;border:1.5px solid var(--line);border-radius:4px;background:var(--paper);margin:6px 0 10px}
+
+.pick{display:grid;grid-template-columns:minmax(0,150px) 138px;gap:16px;margin:12px 0}
+.big{position:relative;cursor:crosshair;background:#000;align-self:start}
+.pad{display:grid;grid-template-columns:repeat(3,44px);gap:3px;margin-bottom:8px}
+.pad button,.sq{width:44px;height:44px;border:1.5px solid var(--ink);border-radius:4px;background:transparent;padding:0}
+.chs{display:grid;grid-template-columns:repeat(auto-fill,minmax(88px,1fr));gap:5px;margin:8px 0 12px}
+.chs>*{border:1.5px solid var(--line);border-radius:4px;background:transparent;padding:4px 8px;text-align:left;min-height:52px;line-height:1.35;font-variant-numeric:tabular-nums}
+.chs [aria-pressed=true]{border-color:var(--ink);background:var(--soft)}
+.chs>*{display:grid;align-content:center}.chs span{font-size:13px;color:var(--mute)}
+.mul{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+.mul p{font-size:14px;margin:0 0 3px}
+.g3{display:grid;grid-template-columns:repeat(3,1fr);gap:2px}
+.g3 b{font-weight:400;font-size:13px;text-align:center;padding:7px 0;font-variant-numeric:tabular-nums;background:var(--soft)}
+.g3 .out{background:repeating-linear-gradient(45deg,var(--soft) 0 4px,transparent 4px 8px)}
+@container(max-width:460px){.mul{grid-template-columns:1fr 1fr}.mul>:last-child{grid-column:1/-1}}
+.four{display:grid;grid-template-columns:repeat(2,minmax(0,110px));gap:4px;margin:12px 0}
+.four button{min-height:64px;border:1.5px solid var(--ink);border-radius:4px;background:transparent;font-size:20px;font-variant-numeric:tabular-nums}
+.four .win{background:var(--ink);color:var(--paper)}
+.chain{margin:12px 0}
+.chain>div{border-top:1px solid var(--line);padding:8px 0}
+.chain form,.chain .ln{display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:space-between}
+.chain .ln b{font-size:20px;font-variant-numeric:tabular-nums}
+.chain input[type=text]{width:4.5em}
+.chain .dim{color:var(--mute)}
+.sq10{display:flex;justify-content:center;gap:3px;margin-top:6px}
+.sq10 i{width:16px;height:16px;border:2px solid var(--ink);background:var(--ink)}.sq10 .new{background:transparent}
+.ways{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:6px 0 12px}
+.ways button{min-height:56px;padding:6px 10px;border:1.5px solid var(--ink);border-radius:4px;background:transparent;text-align:left;line-height:1.35}
+.ways small{display:block}.ways [aria-pressed=true]{background:var(--ink);color:var(--paper)}.ways [aria-pressed=true] small{color:inherit}
+.prev{display:grid;grid-template-columns:repeat(4,minmax(0,80px));gap:6px;margin:6px 0 12px;font-size:14px}
+.runs td small{display:block;font-size:13px}.runs .b{min-height:36px;padding:2px 10px;font-size:14px}
+.con button{display:grid;grid-template-columns:3.6em 1fr 4em;gap:8px;align-items:center;width:100%;min-height:26px;border:0;padding:0;background:transparent;text-align:left;font-size:14px;font-variant-numeric:tabular-nums}
+.con button:hover{background:var(--soft)}
+.con em{position:relative;height:12px;background:linear-gradient(var(--line),var(--line)) 50%/1px 100% no-repeat}
+.con u{position:absolute;top:0;height:100%}
+.con button>:last-child{text-align:right}
+.acc button{display:grid;grid-template-columns:4em 1fr;gap:8px;width:100%;min-height:44px;align-items:center;border:0;background:transparent;padding:0;text-align:left;font-size:14px}
+.acc span:last-child{position:relative;background:var(--soft);padding:6px 10px;isolation:isolate}
+.acc u{position:absolute;inset:0 auto 0 0;background:color-mix(in srgb,var(--tray) 55%,transparent);z-index:-1}
+.cover{display:grid;grid-template-columns:minmax(0,230px) minmax(0,1fr);gap:18px;margin:12px 0}
+@container(max-width:460px){.tabs{grid-template-columns:repeat(4,1fr)}.cover{grid-template-columns:minmax(0,1fr)}.paint{max-width:240px}}
+.paint{position:relative;cursor:crosshair;touch-action:none;user-select:none;align-self:start}
+.paint canvas+canvas{position:absolute;inset:0;height:100%;image-rendering:auto}
+.paint i{position:absolute;display:none;pointer-events:none;box-shadow:0 0 0 2px #fff,0 0 0 3px #06202d}
+.tools{display:grid;gap:10px;align-content:start}
+.tools>div>span{display:block;font-size:14px}
+.seg{display:flex}.seg button{flex:1;min-height:44px;padding:2px 4px;border:1.5px solid var(--ink);margin-right:-1.5px;background:transparent;font-size:14px;line-height:1.25}
+.seg [aria-pressed=true]{background:var(--ink);color:var(--paper)}
+.seg em{display:block;width:16px;height:16px;margin:0 auto 2px;border:1px solid #fff;outline:1px solid #06202d}
+.axis{position:relative;height:34px;margin:6px 8px 2px;background:linear-gradient(var(--line),var(--line)) 50%/2px 100% no-repeat,linear-gradient(var(--line),var(--line)) 50%/100% 2px no-repeat}
+.axis u{position:absolute;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;border:2px solid var(--ink);background:var(--paper)}
+.axis u+u{background:var(--gill);border-color:var(--paper)}
+.ends{display:flex;justify-content:space-between;font-size:14px}
+.x{width:32px;height:32px;border:0;background:transparent;font-size:18px}
+table{border-collapse:collapse;width:100%;font-size:14px;font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 6px 7px 0;border-bottom:1px solid var(--line);vertical-align:top}
+.log{background:var(--paper);padding-block:36px}
+.log ol{list-style:none;margin:16px 0;padding:0;display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:0 28px}
+.log li{border-top:1.5px solid var(--ink);padding:12px 0 20px;white-space:pre-line}
+.log li b{display:block}
+footer{background:var(--paper);font-size:14px;color:var(--mute)}
+a{color:inherit}
+.back{display:none}
+details{border-top:1.5px solid var(--ink);margin-top:14px}
+summary{min-height:44px;display:flex;align-items:center;gap:8px;cursor:pointer;font-weight:600}
+summary::before{content:"+";font-size:20px;width:14px}details[open] summary::before{content:"−"}
+.graph{display:block;width:100%;max-width:300px;height:auto;margin:4px 0 10px}
+.graph text{font-size:14px;fill:var(--ink)}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,150px));gap:16px;margin:12px 0}
+.two p{font-size:14px;line-height:1.45;margin:4px 0 0}
+.model{background:var(--soft);border-radius:4px;padding:14px;margin:12px 0}
+.model p:last-child{margin:0}
+.maphelp{margin:8px 0 4px;border-bottom:1.5px solid var(--ink)}
+details ul{margin:0 0 10px;padding-left:20px}details li{margin-bottom:6px}
+@media(min-width:1180px){.top{grid-template-columns:minmax(0,1fr) auto;align-items:end}.top>.row{grid-column:1/-1}}
+@media(min-width:720px){#net{position:sticky;top:var(--stick,16px)}}
+@media(max-width:719px){.lab{grid-template-columns:minmax(0,1fr)}aside{display:contents}#mission{order:-1}.back{display:inline-block}.maps{gap:3px}}
+#loss svg{display:block;width:100%;max-width:460px;touch-action:pan-y;cursor:crosshair}#loss text{font-size:11.5px;fill:var(--mute)}#loss .k{fill:var(--ink);font-weight:700}
+#loss path{fill:none}#loss .g{stroke:var(--soft)}#loss .half{stroke:var(--mute);stroke-dasharray:4 4}#loss .up{stroke:var(--line)}#loss .ln{stroke:var(--ink);stroke-width:2;stroke-linejoin:round}#loss .pt{fill:var(--gill);stroke:var(--paper);stroke-width:2}#loss .at{fill:var(--paper);stroke:var(--ink);stroke-width:2}
+.how{padding-left:1.3em;margin:10px 0}.how li{margin:0 0 8px}
+</style>
+</head>
+<body>
+<header class="band top">
+  <div>
+    <h1>물고기 CNN 탐색기</h1>
+    <p>사진 한 장이 Mola와 Pabda 점수가 되기까지, 아무 칸이나 눌러 그 값이 나온 계산을 따라가 보세요. 답을 보기 전에 먼저 예측합니다.</p>
+  </div>
+  <div>
+    <div class="note" id="pl">사진 고르기 (학습에 쓰지 않은 검증 사진)</div>
+    <div class="photos" id="photos" role="group" aria-labelledby="pl"></div>
+  </div>
+  <div class="row">
+    <span id="sl">학습 단계</span>
+    <div class="steps" id="steps" role="group" aria-labelledby="sl"></div>
+    <span class="note" id="stepnote"></span>
+    <button class="b" id="first-model" data-a="orig" hidden>처음 모델로</button>
+    <button class="b" data-a="lab">과제 7 사진 가려 보기</button>
+  </div>
+</header>
+
+<main class="band lab">
+  <section id="net" aria-label="신경망 지도">
+    <div class="op" id="cap"></div>
+    <details class="maphelp" id="maphelp"><summary>지도는 어떻게 읽나요?</summary>
+      <ul><li><b>지도 한 장은 필터 하나의 결과</b>입니다. 필터가 사진 전체를 훑으며 칸마다 낸 값을 그림으로 그렸습니다.</li>
+      <li><b>밝을수록 값이 큽니다.</b> 그 필터가 찾는 무늬와 잘 맞는 곳입니다.</li>
+      <li><b>검다고 모두 0은 아닙니다.</b> 같은 층의 지도는 밝기 기준을 함께 쓰므로, 값이 작은 지도도 검게 보입니다. 칸을 눌러 값을 확인하세요.</li>
+      <li><b>테두리가 밝거나 어두운 것</b>은 물고기 때문이 아닙니다. 사진 바깥을 0으로 채워 계산하기 때문에 가장자리만 값이 달라집니다.</li></ul></details>
+    <div class="first" data-l="in" id="first"></div>
+    <div id="rows"></div>
+    <div class="op"><b>↓ 선형층</b> · 값 3,072개에 어종마다 다른 가중치를 곱해 더함</div>
+    <div class="scores" id="scores"></div>
+    <svg id="wires" aria-hidden="true"></svg>
+  </section>
+  <aside>
+    <section class="panel" id="mission" aria-label="탐구 과제">
+      <h2>탐구 과제</h2>
+      <div class="tabs" id="tabs" role="tablist"></div>
+      <div id="mbody" aria-live="polite"></div>
+    </section>
+    <section class="panel" id="insp" aria-label="계산 창"></section>
+  </aside>
+</main>
+
+<section class="band log" id="log">
+  <h2>내 학습 기록</h2>
+  <p>처음 적은 예측과 내 설명이 이 브라우저에 저장됩니다. 복사해서 노트북의 ‘기능 검증 결과 기록’에 붙여 넣을 수 있습니다.</p>
+  <ol id="items"></ol>
+  <div class="row"><button class="b go" id="copy">기록 복사</button><button class="b" id="reset">기록 지우기</button><span id="copied" role="status"></span></div>
+  <textarea id="raw" hidden readonly aria-label="복사할 기록"></textarea>
+</section>
+<footer class="band">
+  <p id="check"></p>
+  <p>설명에 나오는 ‘노트북’은 이 분류기를 만든 4일차 수업 자료입니다. 행·열·필터 번호는 노트북처럼 0부터 셉니다. 화면의 수는 반올림한 값이고, 계산은 반올림 전 값으로 합니다. 사진: <a href="https://data.mendeley.com/datasets/8jvxtvz52x/1">Ferdaus 외, SmallFishBD v1</a> (<a href="https://creativecommons.org/licenses/by/4.0/">CC BY 4.0</a>), 가로 48·세로 64로 축소.</p>
+</footer>
+
+<script src="model.js"></script>
+<script src="robust.js"></script>
+<script>
+{
+const $=i=>document.getElementById(i), LAB=['Mola','Pabda'], RGB=['빨강','초록','파랑'];
+const f=(v,d=2)=>{const s=v.toFixed(d);return (+s===0?(0).toFixed(d):s).replace('-','−')};
+const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0));
+
+/* ---------- 신경망 계산 (노트북 준비 4의 classifier와 같은 구조) ---------- */
+const parse=w=>{const a=new Float32Array(bytes(w).buffer);let p=0;const t=n=>a.subarray(p,p+=n);
+  return {c1:{k:t(216),b:t(8)},c2:{k:t(1152),b:t(16)},fc:{k:t(6144),b:t(2)}}};
+const nets=FISH.steps.map(s=>parse(s.w)),made={};
+let brain=null; // 과제 8에서 고른 새 모델의 이름. null이면 처음 모델
+const cur=()=>brain?made[brain]??=parse(ROBUST.models[brain].w):nets[step];
+const L={in:{c:3,h:64,w:48},c1:{c:8,h:64,w:48,from:'in',name:'합성곱 1'},p1:{c:8,h:32,w:24,from:'c1',name:'풀링 1'},
+  c2:{c:16,h:32,w:24,from:'p1',name:'합성곱 2'},p2:{c:16,h:16,w:12,from:'c2',name:'풀링 2'},fc:{c:2,h:1,w:1,from:'p2'}};
+const at=(x,l,c,r,q)=>r<0||q<0||r>=L[l].h||q>=L[l].w?0:x[(c*L[l].h+r)*L[l].w+q];
+function conv(x,from,to,{k,b}){
+  const {c:C,h:H,w:W}=L[from],N=L[to].c,z=new Float32Array(N*H*W);
+  for(let n=0;n<N;n++)for(let r=0;r<H;r++)for(let q=0;q<W;q++){
+    let s=b[n];
+    for(let c=0;c<C;c++)for(let i=-1;i<2;i++){const y=r+i;if(y<0||y>=H)continue;
+      for(let j=-1;j<2;j++){const e=q+j;if(e>=0&&e<W)s+=x[(c*H+y)*W+e]*k[((n*C+c)*3+i+1)*3+j+1]}}
+    z[(n*H+r)*W+q]=s}
+  return z}
+const relu=z=>z.map(v=>v>0?v:0);
+function pool(x,from,to){const {c,h,w}=L[to],o=new Float32Array(c*h*w);
+  for(let n=0;n<c;n++)for(let r=0;r<h;r++)for(let q=0;q<w;q++)
+    o[(n*h+r)*w+q]=Math.max(at(x,from,n,2*r,2*q),at(x,from,n,2*r,2*q+1),at(x,from,n,2*r+1,2*q),at(x,from,n,2*r+1,2*q+1));
+  return o}
+function forward(x,net){
+  const z1=conv(x,'in','c1',net.c1),c1=relu(z1),p1=pool(c1,'c1','p1'),z2=conv(p1,'p1','c2',net.c2),c2=relu(z2),p2=pool(c2,'c2','p2');
+  const parts=[0,1].map(s=>Array.from({length:16},(_,m)=>{let t=0;for(let i=m*192;i<m*192+192;i++)t+=p2[i]*net.fc.k[s*3072+i];return t}));
+  const fc=parts.map((a,s)=>a.reduce((p,v)=>p+v,net.fc.b[s]));
+  return {in:x,z:{c1:z1,c2:z2},c1,p1,c2,p2,fc,parts}}
+const softmax=([a,b])=>{const p=1/(1+Math.exp(b-a));return [p,1-p]};
+const inputOf=p=>{const u=bytes(p.px),x=new Float32Array(9216);for(let i=0;i<3072;i++)for(let c=0;c<3;c++)x[c*3072+i]=u[i*3+c]/255;return x};
+const inputs=FISH.photos.map(inputOf);
+
+/* ---------- 상태 ---------- */
+let photo=0,step=5,A,base,sel={l:'c1',ch:0,r:32,q:24},open=false,shown=0,msg='',moved=null,tab=0;
+const blank=()=>({rec:{},done:{},note:{},c:{},hint:{},model:{},chk:{},reluOpen:false,more:{},direct:false,exp:[],best:{},runs:[],v8:1});
+// 과제 8이 바뀌기 전에 저장된 기록이면 옛 과제 8의 것만 비운다
+const revive=o=>{if(!o.v8){for(const k of ['rec','done','note','hint','model','chk'])if(o[k])delete o[k][8];if(o.c){delete o.c.flow;delete o.c.miss}}return {...blank(),...o,v8:1}};
+let st=blank();
+// 사진 가리기: mask는 가린 칸(1), fill은 덮는 색
+let mask=new Uint8Array(3072),fill='gray',tool='on',size=7,undo=[],pen=[32,24],best0='';
+const FILL={gray:['회색',[128,128,128]],cyan:['청록',[15,168,224]],blue:['파랑',[47,145,227]]};
+const count=()=>mask.reduce((a,v)=>a+v,0);
+function maskedInput(){const x=inputs[photo].slice(),c=FILL[fill][1];mask.forEach((m,i)=>{if(m)for(let k=0;k<3;k++)x[k*3072+i]=c[k]/255});return x}
+const KEY='fish-cnn-v1';
+try{st=revive(JSON.parse(localStorage.getItem(KEY)||'{}'))}catch{}
+const save=()=>{try{localStorage.setItem(KEY,JSON.stringify(st))}catch{}window.claude?.hot?.snapshot?.(()=>({st,photo,step,brain,sel,tab,fill,mask:mask.join('')}))};
+const esc=s=>String(s).replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+
+/* ---------- 신경망 지도 그리기 ---------- */
+const src=({l,r,q})=>l==='c1'||l==='c2'?{l:L[l].from,r:r-1,q:q-1,n:3}:l==='p1'||l==='p2'?{l:L[l].from,r:2*r,q:2*q,n:2}:null;
+function field(s){ // 이 칸이 보는 사진 범위: 한 층씩 거슬러 올라가기
+  let a=s.r,b=s.r,c=s.q,d=s.q,l=s.l;
+  while(l!=='in'){if(l[0]==='c'){a--;b++;c--;d++}else{a*=2;b=b*2+1;c*=2;d=d*2+1}l=L[l].from}
+  return {r:a,q:c,h:b-a+1,w:d-c+1}}
+function paint(cv,l,ch,max){const {h,w}=L[l],x=A[l],g=cv.getContext('2d'),im=g.createImageData(w,h);cv.width=w;cv.height=h;
+  for(let i=0;i<h*w;i++){for(let c=0;c<3;c++)im.data[i*4+c]=255*(ch<0?x[c*h*w+i]:x[ch*h*w+i]/max);im.data[i*4+3]=255}
+  g.putImageData(im,0,0)}
+const maxOf=l=>l==='in'?1:Math.max(1e-6,A[l].reduce((m,v)=>v>m?v:m,0));
+const mapHTML=(l,c,t)=>`<button class="map" data-l="${l}" data-c="${c}" aria-label="${t}"><canvas width="${L[l].w}" height="${L[l].h}"></canvas><i></i></button>`;
+$('first').innerHTML=`<div><span>사진</span>${mapHTML('in',-1,'사진')}</div>`+RGB.map((n,c)=>`<div><span>${n}</span>${mapHTML('in',c,n+' 채널')}</div>`).join('');
+const OPS=[['c1','↓ 합성곱 1 + ReLU','3×3 필터 8개 · 가중치와 편향 224개 · 64×48'],['p1','↓ 최대 풀링 1','2×2마다 가장 큰 값 · 32×24'],
+  ['c2','↓ 합성곱 2 + ReLU','3×3 필터 16개 · 가중치와 편향 1,168개 · 32×24'],['p2','↓ 최대 풀링 2','2×2마다 가장 큰 값 · 16×12']];
+$('rows').innerHTML=OPS.map(([l,a,b])=>`<div class="op"><b>${a}</b> · ${b}</div><div class="maps" data-l="${l}">${Array.from({length:L[l].c},(_,c)=>mapHTML(l,c,`${L[l].name} 지도 ${c}`)).join('')}</div>`).join('');
+const maps=[...document.querySelectorAll('.map')];
+$('photos').innerHTML=FISH.photos.map((p,i)=>`<button data-i="${i}" aria-label="검증 사진 ${p.name}"><canvas width="48" height="64"></canvas>${p.name}</button>`).join('');
+$('steps').innerHTML=FISH.steps.map((_,i)=>`<button data-i="${i}" aria-label="${i}에포크">${i}</button>`).join('');
+[...$('photos').children].forEach((b,i)=>{const g=b.firstChild.getContext('2d'),im=g.createImageData(48,64);
+  for(let k=0;k<3072;k++){for(let c=0;c<3;c++)im.data[k*4+c]=inputs[i][c*3072+k]*255;im.data[k*4+3]=255}g.putImageData(im,0,0)});
+
+function place(i,l,r,q,h,w){const H=L[l].h,W=L[l].w,a=Math.max(0,r),b=Math.max(0,q);
+  i.style.cssText=`display:block;top:${a/H*100}%;left:${b/W*100}%;height:${(Math.min(H,r+h)-a)/H*100}%;width:${(Math.min(W,q+w)-b)/W*100}%`}
+const deep=()=>sel.l==='p1'||sel.l==='c2'||sel.l==='p2';
+function marks(){
+  const s=src(sel),hide=deep()&&(!st.done[4]||redo);
+  for(const m of maps){const l=m.dataset.l,c=+m.dataset.c,i=m.lastChild,me=l===sel.l&&c===sel.ch;
+    m.classList.toggle('on',me);i.className=me?'me':'';i.style.display='none';
+    if(me)place(i,l,sel.r,sel.q,1,1);
+    else if(s&&l===s.l&&c>=0&&(l==='in'||s.n===3||c===sel.ch))place(i,l,s.r,s.q,s.n,s.n);
+    else if(l==='in'&&c<0&&sel.l!=='fc'&&!hide){const a=field(sel);place(i,l,a.r,a.q,a.h,a.w)}}
+  const p=FISH.photos[photo];
+  $('cap').innerHTML=`<b>사진 ${p.name}</b> · 정답 ${LAB[p.truth]} · 붉은 칸은 지금 보는 값, 흰 테두리는 그 값에 쓰인 영역`+(hide?'<br>이 칸이 보는 사진 범위는 과제 4를 풀면 사진 위에 표시됩니다.':'')+(count()?'<br><b>가린 사진으로 계산하는 중</b> <button class="b" data-a="mclear">원본으로</button>':'');
+  wires()}
+function wires(){
+  const R=$('net').getBoundingClientRect(),mid=e=>{const b=e.getBoundingClientRect();return [b.left+b.width/2-R.left,b.top+b.height/2-R.top]};
+  let o='';
+  const line=(a,b,w,c)=>o+=`<path d="M${a[0]} ${a[1]}C${a[0]} ${(a[1]+b[1])/2} ${b[0]} ${(a[1]+b[1])/2} ${b[0]} ${b[1]}" fill="none" stroke="${c}" stroke-width="${w}" opacity=".85"/>`;
+  if(sel.l==='fc'){const e=$('scores').children[sel.ch].getBoundingClientRect(),t=[e.left+e.width/2-R.left,e.top-R.top],p=A.parts[sel.ch],m=Math.max(1e-6,...p.map(Math.abs));
+    maps.filter(m=>m.dataset.l==='p2').forEach((x,i)=>{const b=x.getBoundingClientRect();line([b.left+b.width/2-R.left,b.bottom-R.top],t,.5+5*Math.abs(p[i])/m,p[i]<0?'var(--neg)':'var(--gill)')})}
+  else if(sel.l!=='in'){const t=maps.find(m=>m.classList.contains('on')),s=src(sel);
+    for(const m of maps)if(m.dataset.l===s.l&&+m.dataset.c>=0&&m.lastChild.style.display==='block')line(mid(m.lastChild),mid(t.lastChild),1.5,'var(--ink)')}
+  $('wires').innerHTML=o}
+function scores(){const p=softmax(A.fc),g=A.fc[0]>=A.fc[1]?0:1;
+  $('scores').innerHTML=LAB.map((n,i)=>`<button data-s="${i}" class="${sel.l==='fc'&&sel.ch===i?'on':''}">${n} 점수${g===i?' · 예측':''}<strong>${f(A.fc[i],3)}</strong><span class="note">확률 ${f(p[i]*100,1)}%${count()?` · 원본 ${f(base.fc[i],3)}`:''}</span><div class="bar"><u style="width:${p[i]*100}%"></u></div></button>`).join('')}
+
+/* 입력이 바뀌면 모든 층을 다시 계산합니다. 사진 가리기는 고친 x를 넘기면 되고, base에 원본 결과가 남습니다. */
+function setInput(x,original=true){A=forward(x,cur());if(original){base=A;open=st.direct;msg=''}
+  for(const l of ['in','c1','p1','c2','p2']){const m=maxOf(l);for(const e of maps)if(e.dataset.l===l)paint(e.firstChild,l,+e.dataset.c,m)}
+  refresh()}
+function setPhoto(i){if(i!==photo){mask.fill(0);undo=[]}photo=i;load()}
+function load(){
+  [...$('photos').children].forEach((b,i)=>b.setAttribute('aria-pressed',i===photo));
+  [...$('steps').children].forEach((b,i)=>b.setAttribute('aria-pressed',!brain&&i===step));
+  const s=brain?ROBUST.models[brain]:FISH.steps[step];$('first-model').hidden=!brain;
+  $('stepnote').textContent=brain?`새 모델로 계산하는 중: ${wayName(brain)}`:(step?`학습 사진 240장을 ${step}번 모두 쓴 뒤`:'학습하기 전, 무작위 가중치')+(st.done[6]?` · 검증 ${s.valid}/61장 정답`:' · 정확도는 과제 6에서 공개');
+  setInput(inputs[photo]);if(count())setInput(maskedInput(),false);
+  const d=Math.max(...base.fc.map((v,i)=>Math.abs(v-s.ref[photo][i])));
+  $('check').textContent=`지금 화면의 두 점수를 PyTorch 결과와 비교한 최대 차이: ${d.toExponential(1).replace('-','−')}`}
+function refresh(){const d=document.activeElement?.dataset||{},k=['a','s','m'].find(k=>d[k]!==undefined); // 다시 그린 뒤에도 키보드 초점 유지
+  scores();inspect();marks();mission();log();save();if(k)document.querySelector(`[data-${k}="${d[k]}"]`)?.focus({preventScroll:true})}
+
+/* 눌러서 펼치는 설명. 펼친 상태는 st.more에 남는다 */
+const more=(id,t,h)=>`<details data-more="${id}" ${st.more[id]?'open':''}><summary>${t}</summary>${h}</details>`;
+const HELP={
+ pixel:()=>more('pixel','왜 0~1로 바꾸나요?','<p>0~255를 그대로 넣으면 곱하고 더한 값이 너무 커져서, 가중치를 조금만 고쳐도 결과가 크게 출렁이기 쉽습니다. 크기를 0~1로 맞추면 학습이 더 안정적입니다. 밝기의 순서는 그대로라 사진의 내용은 바뀌지 않습니다.</p>'),
+ weight:()=>more('weight','가중치와 편향은 무엇인가요?','<p><b>가중치</b>는 그 자리의 값을 얼마나, 어느 방향으로 반영할지 정하는 숫자입니다. 붉은 칸(양수)은 입력이 클수록 합을 키우고, 푸른 칸(음수)은 합을 줄입니다. 그래서 붉은 자리의 입력은 크고 푸른 자리의 입력은 작은 곳에서 합이 커집니다.</p><p><b>편향</b>은 입력과 상관없이 늘 더하는 값입니다. 이 필터가 얼마나 쉽게 반응할지를 정합니다.</p><p>둘 다 사람이 정하지 않고 학습으로 정해집니다. 학습 단계를 0과 5로 바꿔 가며 가중치를 비교해 보세요.</p>'),
+ pool:()=>more('pool','풀링은 왜 하나요?','<ul><li><b>계산이 줄어듭니다.</b> 가로와 세로가 절반이 되어 칸 수가 4분의 1로 줄어듭니다.</li><li><b>작은 움직임에 덜 흔들립니다.</b> 무늬가 한 픽셀쯤 옮겨져도 같은 구역 안이면 결과가 같습니다.</li><li><b>다음 필터가 더 넓게 봅니다.</b> 줄어든 지도에서 3×3을 보면 원래 사진에서는 더 넓은 범위입니다.</li></ul>'),
+ share:()=>more('share','몫은 무엇을 뜻하나요?','<p>마지막 축소 지도의 칸마다 어종별 가중치가 따로 있습니다. 한 지도의 192칸에서 <b>값 × 가중치</b>를 모두 더한 것이 그 지도의 몫입니다.</p><ul><li><b>붉은 막대(양수)</b>는 이 어종의 점수를 올립니다.</li><li><b>푸른 막대(음수)</b>는 점수를 내립니다.</li></ul><p>신경망 지도의 선도 같은 뜻이고, 굵을수록 몫이 큽니다. 예측은 두 점수를 비교해 정하므로 다른 어종의 점수도 눌러 함께 비교해 보세요.</p>'),
+ back:()=>more('back','거슬러 올라간다는 것은 무슨 뜻인가요?','<p>풀링 2의 칸은 사진을 직접 보지 못하고 <b>바로 앞 층의 칸에게 값을 물어볼 뿐</b>입니다. 그 칸들도 다시 자기 앞 층에 물어봅니다. 이렇게 사진까지 갔을 때 모두 몇 픽셀에게 물어봤는지 세는 과제입니다.</p><p>나란한 두 칸이 같은 칸에게 물어봤다면 <b>한 번만</b> 셉니다. 합성곱의 창은 서로 겹치고, 풀링의 구역은 겹치지 않습니다.</p>'),
+ soft:()=>{const e=A.fc.map(Math.exp),t=e[0]+e[1];return more('soft','소프트맥스는 어떻게 계산하나요?',`<p>점수는 음수일 수도 있어서 그대로는 비율을 낼 수 없습니다. 그래서 두 단계를 거칩니다.</p><ul><li>약 2.718을 점수만큼 거듭제곱해 모두 양수로 바꿉니다.<br>Mola ${f(e[0],3)}, Pabda ${f(e[1],3)}</li><li>둘의 합에서 차지하는 비율을 구합니다.<br>Mola ${f(e[0],3)} ÷ ${f(t,3)} = ${f(e[0]/t*100,1)}%</li></ul><p>두 점수에 1을 더하면 두 값이 똑같이 2.718배가 되므로 비율이 그대로입니다.</p><table><tr><th>두 점수의 차이</th><th>앞선 쪽의 확률</th></tr>${[0,.5,1,2,3].map(d=>`<tr><td>${d}</td><td>${f(softmax([d,0])[0]*100,0)}%</td></tr>`).join('')}</table><p style="margin-top:10px">확률은 모델이 한쪽으로 기운 정도이지, 정답일 가능성을 보장하는 값은 아닙니다.</p>`)},
+ epoch:()=>more('epoch','학습 한 단계에서는 무슨 일을 하나요?','<p>학습 사진 240장을 24장씩 열 묶음으로 나누고, 묶음마다 아래 일을 한 번씩 합니다.</p><ul><li>지금 가중치로 점수를 계산합니다.</li><li>정답과 얼마나 다른지(손실) 구합니다.</li><li>손실이 줄어드는 방향으로 모든 가중치를 조금 고칩니다.</li></ul><p>그래서 한 단계에 10번, 다섯 단계면 50번 고칩니다. 검증 사진 61장은 가중치를 고치는 데 쓰지 않고 결과를 확인할 때만 씁니다.</p>'),
+ tests:()=>more('tests','세 가지 시험은 무엇이 다른가요?','<ul><li><b>원래 사진:</b> 바탕이 학습 때와 같은 검증 사진 61장입니다. 지름길을 외운 모델도 잘 맞힙니다.</li><li><b>맞바꾼 바탕:</b> Mola는 파랑, Pabda는 청록 바탕에 놓았습니다. 바탕색으로 답하는 모델은 거의 다 틀립니다.</li><li><b>무작위 바탕:</b> 사진마다 다른 색을 깔았습니다. 색을 다섯 번 새로 뽑아 평균을 냈습니다.</li></ul><p>세 시험에서 물고기는 똑같습니다. 원래 사진에서만 잘한다면 물고기가 아니라 바탕을 본 것입니다.</p>'),
+ steps:()=>more('steps','5단계 모델과 40단계 모델은 무엇이 다른가요?',`<p>따로 만든 두 모델이 아닙니다. <b>한 모델을 계속 학습하면서 5번째와 40번째 단계에 가중치를 복사해 둔 것</b>입니다. 40단계 모델은 5단계 모델이 35단계를 더 배운 모습입니다.</p>
+  <table class="runs"><tr><th></th><th>5단계</th><th>40단계</th></tr><tr><td>시작 가중치, 신경망 구조</td><td colspan="2">같음</td></tr><tr><td>사진 240장을 본 횟수</td><td><b>5번</b></td><td><b>40번</b></td></tr><tr><td>가중치를 고친 횟수</td><td><b>50번</b></td><td><b>400번</b></td></tr></table>
+  <p style="margin:14px 0 4px"><b>학습하는 동안 손실의 변화</b> · 바탕: <span id="lossway"></span></p><div id="loss"></div><p class="note" id="lossat" aria-live="polite">그림을 누르면 그 단계의 값이 나옵니다.</p>
+  <p id="losssay"></p><p><b>손실</b>은 정답에 준 확률이 낮을수록 커지는 값입니다. 두 어종에 똑같이 50%씩 주면 0.69이므로, 점선 근처라면 아직 찍는 것과 비슷합니다.</p><p>그래프의 손실은 <b>학습 사진</b>에서 잰 값이고, 초깃값을 바꿔 20번 학습한 결과의 가운데 값입니다. 작아졌다고 해서 바탕색에 덜 속는다는 뜻은 아닙니다. 그것은 아래 시험으로 확인합니다.</p>`),
+ made:()=>more('made','이 모델들은 어떻게 학습했나요?',`<ol class="how"><li><b>시작 가중치를 정합니다.</b> 네 가지 바탕 모두 처음 모델과 같은 무작위 숫자에서 시작합니다.</li><li><b>학습 사진의 바탕을 바꿉니다.</b> 물고기는 그대로 둡니다. "무작위"는 단계마다 색을 새로 뽑아서, 40단계 동안 같은 사진도 40가지 바탕으로 보게 됩니다.</li><li><b>24장을 넣고 가중치를 고칩니다.</b> 점수를 계산하고, 정답과 비교해 손실을 구하고, 손실이 줄어드는 쪽으로 모든 가중치를 조금 고칩니다.</li><li><b>3번을 10번 되풀이하면 한 단계입니다.</b> 24장씩 10묶음이면 240장을 한 번씩 다 본 것입니다.</li><li><b>2~4번을 40단계까지 이어 갑니다.</b> 5단계와 40단계를 마쳤을 때의 가중치를 저장했습니다.</li></ol>
+  <p>시험에 쓰는 검증 사진 61장은 가중치를 고치는 데 쓰지 않았습니다. 이 페이지에서 바로 학습하는 것은 아니고, <b>미리 GPU에서 학습해 둔 결과</b>를 불러옵니다.</p>
+  <p><b>물고기와 바탕은 어떻게 나눴나요?</b> 은색은 빨강·초록·파랑 값이 서로 비슷하고, 바탕은 파랑이 훨씬 크다는 점을 이용했습니다.</p><p><b>왜 20번씩 학습했나요?</b> 시작 가중치에 따라 결과가 달라지기 때문입니다. 한 번의 결과만 믿지 않도록 초깃값을 바꿔 20번씩 학습했습니다.</p>`),
+ gap:()=>more('gap','점수 차는 어떻게 읽나요?','<p>Mola 점수에서 Pabda 점수를 뺀 값입니다.</p><ul><li><b>양수면 Mola, 음수면 Pabda</b>로 예측합니다.</li><li><b>0에 가까우면</b> 어느 쪽인지 확실하지 않다는 뜻입니다.</li></ul><p>예측이 바뀌지 않았더라도 점이 많이 움직였다면, 가린 곳이나 덮은 색이 점수에 큰 영향을 준 것입니다.</p>')};
+/* ---------- ReLU 설명: 지금 보는 칸의 합을 그래프 위에 표시 ---------- */
+function reluHTML(z){
+  const m=open?Math.max(.5,Math.abs(z)*1.35):.5,X=v=>150+v/m*130,Y=v=>132-Math.max(0,v)/m*104,o=Math.max(0,z);
+  const dot=open?`<path d="M${X(z)} 132V${Y(z)}" stroke="var(--ink)" stroke-dasharray="3 3"/><circle cx="${X(z)}" cy="${Y(z)}" r="6" fill="var(--gill)" stroke="var(--paper)" stroke-width="2"/><text x="14" y="62" style="fill:var(--gill)">지금 보는 칸</text><text x="14" y="82" style="fill:var(--gill)">${f(z,3)} → ${f(o,3)}</text>`:'';
+  return `<details id="relu" ${st.reluOpen?'open':''}><summary>ReLU는 무엇을 하나요?</summary>
+  <p>더한 값이 <b>0 이하면 0</b>으로 바꾸고, <b>양수면 그대로</b> 내보냅니다. 필터가 찾는 무늬와 맞는 곳만 다음 층으로 보내는 문과 같습니다.</p>
+  <svg class="graph" viewBox="0 0 300 160" role="img" aria-label="ReLU 그래프. 0 이하는 0, 양수는 그대로"><path d="M12 132H288M150 14V140" stroke="var(--line)"/><path d="M20 132H150L280 28" fill="none" stroke="var(--ink)" stroke-width="3"/><text x="288" y="153" text-anchor="end">더한 값</text><text x="144" y="24" text-anchor="end">출력</text><text x="150" y="153" text-anchor="middle">0</text>${dot}</svg>
+  ${open?`<div class="two"><div><canvas id="pre"></canvas><p>ReLU 전. 붉은 곳은 양수, 푸른 곳은 음수</p></div><div><canvas id="post"></canvas><p>ReLU 후. 푸르던 곳이 모두 0이 되어 검정</p></div></div>`:'<p class="note">출력을 맞히거나 풀이를 열면 이 칸의 위치와 ReLU 전후 지도가 나타납니다.</p>'}
+  <p><b>왜 필요할까요?</b> 곱하고 더하는 계산만 이어 쌓으면, 몇 층을 쌓아도 곱하고 더하는 계산 한 번으로 줄일 수 있습니다. 중간에 ReLU처럼 꺾이는 단계가 있어야 층을 쌓은 만큼 더 복잡한 무늬를 구별할 수 있습니다.</p>
+  <p><b>학습할 때는?</b> 양수 쪽은 기울기가 1이라 오차가 그대로 전해지고, 0이 된 쪽은 기울기가 0이라 그 칸에서는 가중치를 고칠 신호가 나오지 않습니다. 노트북 3장에서 편향을 −0.3으로 바꾸면 가중치가 움직이지 않는 까닭입니다.</p></details>`}
+function paintRelu(){if(!$('pre'))return;const {h,w}=L[sel.l],z=A.z[sel.l].subarray(sel.ch*h*w,(sel.ch+1)*h*w),m=z.reduce((a,v)=>Math.max(a,Math.abs(v)),1e-6);
+  for(const id of ['pre','post']){const c=$(id),g=c.getContext('2d'),im=g.createImageData(w,h);c.width=w;c.height=h;
+    z.forEach((v,i)=>{const t=Math.sqrt(Math.abs(v)/m),e=id==='post'?Array(3).fill(255*Math.max(0,v)/m):v>0?[255,255-190*t,255-205*t]:[255-225*t,255-150*t,255-40*t];im.data.set([...e,255],i*4)});g.putImageData(im,0,0)}}
+
+/* ---------- 계산 창 ---------- */
+const chName=(l,c)=>l==='in'?RGB[c]:`지도 ${c}`;
+function calc(s=sel){ // 합성곱 한 칸의 곱셈을 채널별로 펼치기
+  const p=L[s.l].from,N=L[p].c,{k,b}=cur()[s.l],ch=[];
+  for(let c=0;c<N;c++){const x=[],w=[],m=[],o=[];
+    for(let i=0;i<9;i++){const r=s.r+(i/3|0)-1,q=s.q+i%3-1;x.push(at(A[p],p,c,r,q));w.push(k[(s.ch*N+c)*9+i]);m.push(x[i]*w[i]);o.push(r<0||q<0||r>=L[p].h||q>=L[p].w)}
+    ch.push({x,w,m,o,sum:m.reduce((a,v)=>a+v,0)})}
+  const z=ch.reduce((a,v)=>a+v.sum,b[s.ch]);return {ch,b:b[s.ch],z,out:Math.max(0,z)}}
+const tint=(v,m)=>`background:color-mix(in srgb,var(--${v<0?'neg':'gill'}) ${Math.min(45,45*Math.abs(v)/m).toFixed(0)}%,var(--paper))`;
+const g3=(a,o,m)=>`<div class="g3">${a.map((v,i)=>`<b${o&&o[i]?' class="out"':m?` style="${tint(v,m)}"`:''}>${f(v)}</b>`).join('')}</div>`;
+const head=(t,s)=>`<div class="row" style="justify-content:space-between"><h2 style="margin:0">${t}</h2><button class="b back" data-a="back">지도로</button></div><small>${s}</small>`;
+function picker(){const n=L[sel.l].c,t=sel.l==='in'?'채널':'지도';
+  return `<div class="pick"><div class="big" id="big" tabindex="0" role="application" aria-label="확대한 지도. 화살표 키로 칸을 옮깁니다"><canvas></canvas><i></i></div>
+  <div><div class="pad"><span></span><button data-a="u" aria-label="위로 한 칸">↑</button><span></span><button data-a="l" aria-label="왼쪽으로 한 칸">←</button><button data-a="d" aria-label="아래로 한 칸">↓</button><button data-a="r" aria-label="오른쪽으로 한 칸">→</button></div>
+  <div>${sel.l==='in'?RGB[sel.ch]:`${t} ${sel.ch}`} <small>/ ${n}개</small></div><div class="row"><button class="sq" data-a="cp" aria-label="이전 ${t}">‹</button><button class="sq" data-a="cn" aria-label="다음 ${t}">›</button></div></div></div>`}
+function inspect(){
+  const {l,ch,r,q}=sel,where=`${r}행 ${q}열`;let h='';
+  if(l==='in'){const v=RGB.map((_,c)=>at(A.in,'in',c,r,q));
+    h=head('입력 픽셀',where)+picker()+`<p>사진의 한 점은 빨강·초록·파랑 밝기 세 개입니다. 0~255를 255로 나눠 0~1로 바꾼 값이 신경망에 들어갑니다.</p><table><tr><th>채널</th><th>밝기</th><th>입력값</th></tr>${v.map((x,c)=>`<tr><td>${RGB[c]}</td><td>${Math.round(x*255)}</td><td>${f(x,3)}</td></tr>`).join('')}</table>`+HELP.pixel()}
+  else if(l==='fc'){const p=A.parts[ch],m=Math.max(1e-6,...p.map(Math.abs)),b=cur().fc.b[ch];
+    h=head(`${LAB[ch]} 점수`,'마지막 축소 지도 16개가 보탠 몫')+`<p style="margin-top:10px">지도마다 192개 값에 가중치를 곱해 더한 몫입니다. 줄을 누르면 그 지도에서 가장 크게 작용한 칸으로 갑니다.</p>
+    <div class="con">${p.map((v,i)=>`<button data-m="${i}"><span>지도 ${i}</span><em><u style="${v<0?'right':'left'}:50%;width:${Math.abs(v)/m*50}%;background:var(--${v<0?'neg':'gill'})"></u></em><span>${f(v,3)}</span></button>`).join('')}</div>
+    <p style="margin-top:12px">몫의 합 ${f(A.fc[ch]-b,3)} + 편향 ${f(b,3)} = <b>${f(A.fc[ch],3)}</b></p>`+HELP.share()}
+  else if(l[0]==='c'){const k=calc(),p=L[l].from,c=k.ch[shown]||k.ch[0],mw=Math.max(...k.ch.flatMap(e=>e.w.map(Math.abs))),mm=Math.max(1e-6,...c.m.map(Math.abs));
+    h=head(L[l].name,`필터 ${ch} · ${where} · 곱셈 ${k.ch.length*9}번`)+picker()+
+    `<p>${l==='c1'?'색':'앞 지도'}마다 3×3 창의 값에 가중치를 곱해 더합니다. 눌러서 곱셈 아홉 개를 펼쳐 보세요.</p>
+    <div class="chs">${k.ch.map((e,i)=>`<button data-ch="${i}" aria-pressed="${e===c}"><span>${chName(p,i)} 합</span>${f(e.sum,3)}</button>`).join('')}<div><span>편향</span>${f(k.b,3)}</div></div>
+    <div class="mul"><div><p>${chName(p,k.ch.indexOf(c))} 입력값</p>${g3(c.x,c.o)}</div><div><p>× 가중치</p>${g3(c.w,null,mw)}</div><div><p>= 곱 (합 ${f(c.sum,3)})</p>${g3(c.m,null,mm)}</div></div>
+    ${c.o.some(Boolean)?'<p class="note">빗금 칸은 사진 바깥이라 0으로 채웠습니다.</p>':''}
+    <div class="fb">${open||Math.abs(k.z)<.0005?`<p>모두 더한 값 <b>${f(k.z,3)}</b> → ReLU → 출력 <b>${f(k.out,3)}</b></p><p>${k.z>0?'합이 양수라 ReLU를 그대로 통과했습니다.':'합이 0 이하라 ReLU가 0으로 바꿨습니다. 이 칸은 지도에서 검게 보입니다.'}</p>`:
+    `<p><b>ReLU를 거친 출력은 어느 쪽일까요?</b><br>위의 합과 편향을 모두 더하면 양수일지 음수일지 먼저 생각해 보세요.</p><div class="four two-way"><button data-g="v">${f(Math.abs(k.z),3)}</button><button data-g="0">0</button></div><button class="b" data-a="open">풀이 보기</button>`}${msg}</div>${reluHTML(k.z)}`+HELP.weight()}
+  else{const s=src(sel),v=[0,1,2,3].map(i=>at(A[s.l],s.l,ch,s.r+(i>>1),s.q+(i&1))),m=Math.max(...v);
+    h=head(L[l].name,`지도 ${ch} · ${where}`)+picker()+`<p>${L[s.l].name}의 지도 ${ch}에서 가져온 네 값입니다. ${open?'':'다음 층으로 살아남을 값을 누르세요.'}</p>
+    <div class="four">${v.map((x,i)=>`<button data-v="${i}" ${open?'disabled style="opacity:1"':''} class="${open&&x===m?'win':''}">${f(x,3)}</button>`).join('')}</div>
+    ${open?`<p>출력 <b>${f(m,3)}</b> · 나머지 세 값은 버려지고, 위치도 2×2 안 어디였는지는 남지 않습니다.</p>`:'<button class="b" data-a="open">풀이 보기</button>'}${msg}`+HELP.pool()}
+  $('insp').innerHTML=h+(l==='in'||l==='fc'?'':`<label class="opt"><input type="checkbox" id="direct" ${st.direct?'checked':''}>예측하지 않고 풀이 바로 보기</label>`);
+  paintRelu();
+  if($('big')){paint($('big').firstElementChild,l,ch,maxOf(l));place($('big').lastElementChild,l,r,q,1,1)}}
+function select(s,keep){sel=s;open=st.direct;msg='';
+  if(!keep&&s.l[0]==='c'){const c=calc().ch;shown=c.reduce((b,e,i)=>Math.abs(e.sum)>Math.abs(c[b].sum)?i:b,0)}
+  refresh()}
+function nudge(dr,dq){const {l,ch}=sel,r=sel.r+dr,q=sel.q+dq;if(r<0||q<0||r>=L[l].h||q>=L[l].w)return;
+  const before=l[0]==='c'&&{...sel,k:calc()};select({l,ch,r,q},true);
+  if(before&&st.rec[2]&&!st.done[2]){moved=[before,{...sel,k:calc()}];finish(2)}}
+
+/* ---------- 과제 ---------- */
+const rec=(id,g,ok)=>{if(!st.rec[id])st.rec[id]={g,ok}};
+const finish=id=>{st.done[id]=1;if(id===6)load();else refresh()};
+const rnd=a=>a[Math.random()*a.length|0];
+function freshConv(){const pos=[],neg=[];for(let i=0;i<A.z.c1.length;i++){const v=A.z.c1[i],r=(i/48|0)%64,q=i%48;if(r<1||r>62||q<1||q>46)continue;if(v>.05)pos.push(i);else if(v<-.05)neg.push(i)}
+  let a=Math.random()<.5?pos:neg;if(!a.length)a=pos.length?pos:neg;if(!a.length)return;const i=rnd(a);select({l:'c1',ch:i/3072|0,r:(i/48|0)%64,q:i%48})}
+function freshPool(){const a=[];for(let i=0;i<A.p1.length;i++){const s={l:'p1',ch:i/768|0,r:(i/24|0)%32,q:i%24};if(clear(s))a.push(s)}if(a.length)select(rnd(a))}
+const four=s=>[0,1,2,3].map(i=>at(A[L[s.l].from],L[s.l].from,s.ch,2*s.r+(i>>1),2*s.q+(i&1)));
+const clear=s=>{const v=four(s).sort((a,b)=>b-a);return v[0]>v[1]+.02};
+const radios=a=>a.map((t,i)=>`<label class="opt"><input type="radio" name="o" id="o${i}" value="${i}">${t}</label>`).join('')+'<button class="b go" data-a="submit">예측 확정</button>';
+const verdict=id=>{const r=st.rec[id];return r?`<p class="${r.ok?'good':'bad'}">${r.ok?'첫 예측이 맞았습니다.':'첫 예측과 달랐습니다.'} 첫 예측: ${esc(r.g)}</p>`:''};
+/* 과제 4: 풀링 2의 한 칸에서 사진까지 한 층씩 거슬러 가며 칸 수 채우기 */
+const CH=[{n:'풀링 2의 한 칸',v:1},
+ {n:'합성곱 2 지도',by:'풀링 2가 2×2에서 고름',v:2,h:{4:'2×2는 모두 4칸이지만, 지금은 가로 한 줄만 셉니다.',3:'3칸을 보는 것은 합성곱입니다. 풀링은 2×2 구역에서 고릅니다.'},d:'풀링 한 칸은 앞 층의 2×2 구역에서 나옵니다. 가로로는 몇 칸인가요?'},
+ {n:'풀링 1 지도',by:'합성곱 2가 3×3 창으로 봄',v:4,h:{6:'두 칸의 창은 서로 겹칩니다. 겹친 칸은 한 번만 세어 보세요.',3:'한 칸이라면 3칸이 맞습니다. 지금은 나란히 놓인 두 칸입니다.'},d:'합성곱은 자기 자리와 양옆을 봅니다. 맨 왼쪽과 맨 오른쪽에 몇 칸이 새로 붙나요?'},
+ {n:'합성곱 1 지도',by:'풀링 1이 2×2에서 고름',v:8,h:{6:'양옆으로 넓어지는 것은 합성곱입니다. 풀링은 한 칸마다 앞 층의 두 칸이 필요합니다.',5:'풀링 칸끼리는 겹치지 않습니다. 네 칸이 저마다 몇 칸에서 나왔나요?'},d:'네 칸이 저마다 앞 층의 두 칸에서 나왔습니다. 모두 몇 칸인가요?'},
+ {n:'사진',by:'합성곱 1이 3×3 창으로 봄',v:10,h:{24:'여덟 칸의 창은 서로 겹칩니다. 양 끝에 새로 붙는 칸만 더해 보세요.',16:'두 배가 되는 것은 풀링입니다. 합성곱은 양옆을 한 칸씩 더 봅니다.',9:'한쪽 끝만 넓혔습니다. 반대쪽 끝도 생각해 보세요.'},d:'여덟 칸이 나란히 있습니다. 양 끝에 새로 붙는 칸은 몇 개인가요?'}];
+let redo=0,hint4=''; // redo: 이미 끝낸 과제 4를 다시 푸는 중이면 1
+const sofar=()=>st.done[4]&&!redo?4:(st.c.chain||0);
+function chain(){const k=sofar();return `<div class="chain">${CH.map((c,i)=>{const name=`<span>${c.n}${c.by?`<br><small>${c.by}</small>`:''}</span>`;
+  if(i<=k)return `<div><div class="ln">${name}<b>${c.v}${i===4?'픽셀':'칸'}</b></div><div class="sq10" aria-hidden="true">${Array.from({length:c.v},(_,j)=>`<i class="${(i===2||i===4)&&(j===0||j===c.v-1)?'new':''}"></i>`).join('')}</div></div>`;
+  if(i===k+1)return `<div><form id="rf">${name}<span class="row"><label for="rfa">가로</label><input type="text" id="rfa" inputmode="numeric" autocomplete="off"><span>${i===4?'픽셀':'칸'}</span><button class="b go">확인</button></span></form>${hint4?`<p class="bad" style="margin:8px 0">${hint4}</p><button class="b" data-a="rfopen">이 층만 답 보기</button>`:''}</div>`;
+  return `<div class="ln dim">${name}<b>?</b></div>`}).join('')}</div>`}
+function step4(){st.c.chain=(st.c.chain||0)+1;hint4='';
+  if(st.c.chain>=4){const a=st.c.first||[];rec(4,'1 → '+[1,2,3,4].map(i=>a[i]??'답 보기').join(' → '),[1,2,3,4].every(i=>a[i]===CH[i].v));st.c.chain=0;st.c.first=[];redo=0;finish(4)}
+  else{mission();save();$('rfa').focus()}}
+const M=[
+ {t:'한 칸 계산',ask:'이 칸의 출력을 어떻게 구했는지, 0이 된 칸은 왜 0인지 설명해 보세요.',
+  body:()=>`<p>필터 하나가 사진의 3×3 창에서 하는 일은 2장의 뉴런과 같습니다. 계산 창에서 채널별 합과 편향을 더해 보고, ReLU를 거친 출력이 두 값 중 어느 쪽인지 고르세요.</p><p>출력이 0보다 큰 칸과 0이 되는 칸을 하나씩 맞히면 끝납니다.</p><p>${st.c.pos?'✓':'○'} 0보다 큰 칸　${st.c.zero?'✓':'○'} 0이 되는 칸</p><button class="b go" data-a="fc">새 칸 열기</button>`,
+  why:()=>'<p>합성곱의 한 칸은 <b>입력 × 가중치를 모두 더하고 편향을 보탠 뒤 ReLU를 거친 값</b>입니다. 노트북 2장의 <code>w @ x + b</code>에서 곱이 2개에서 27개로 늘었을 뿐입니다.</p>'},
+ {t:'창 옮기기',ask:'필터가 사진 전체에서 같은 가중치를 쓰면 무엇이 좋을까요?',
+  body:()=>st.rec[2]?'<p>예측을 적어 두었습니다. 이제 계산 창의 화살표로 창을 한 칸 옮겨 직접 확인하세요.</p><button class="b" data-a="c24">합성곱 칸 열기</button>':
+   `<p>같은 필터의 창을 옆으로 한 칸 옮깁니다. <b>그대로인 것</b>을 모두 고르세요.</p>${['입력값','가중치','편향','합'].map((t,i)=>`<label class="opt"><input type="checkbox" name="k" id="k${i}" value="${t}">${t}</label>`).join('')}<button class="b go" data-a="submit">예측 확정</button>`,
+  why:()=>(moved?`<table><tr><th></th><th>${moved[0].r}행 ${moved[0].q}열</th><th>${moved[1].r}행 ${moved[1].q}열</th></tr>${[['창 가운데 입력',e=>e.k.ch[0].x[4]],['가운데 가중치',e=>e.k.ch[0].w[4]],['편향',e=>e.k.b],['합',e=>e.k.z]].map(([n,g])=>`<tr><td>${n}</td><td>${f(g(moved[0]),4)}</td><td>${f(g(moved[1]),4)}</td></tr>`).join('')}</table>`:'')+
+   '<p style="margin-top:10px">가중치와 편향은 그대로이고, 창 아래의 입력이 달라져 합이 달라집니다. 이것이 <b>가중치 공유</b>입니다. 그래서 합성곱 1은 사진 전체를 훑는데도 숫자 224개만 배우면 됩니다.</p>'},
+ {t:'최대 풀링',ask:'풀링을 거치면 무엇이 남고 무엇이 사라지나요?',
+  body:()=>`<p>풀링은 2×2 구역에서 값 하나만 남깁니다. 계산 창에서 살아남을 값을 두 번 맞혀 보세요.</p><p>맞힌 횟수 ${st.c.pool||0} / 2</p><button class="b go" data-a="fp">새 구역 열기</button>`,
+  why:()=>'<p>가장 강한 반응만 남아 지도의 가로와 세로가 절반이 됩니다. 배우는 가중치는 하나도 없습니다. 무늬가 같은 2×2 구역 안에서 움직이면 출력이 바뀌지 않습니다.</p>'},
+ {t:'거슬러 올라가기',ask:'층을 쌓으면 뒤쪽 칸은 앞쪽 칸과 무엇이 달라지나요?',
+  body:()=>`<p>풀링 2의 한 칸은 사진을 직접 보지 못하고 앞 층의 칸에서 값을 가져옵니다. 사진까지 거슬러 가며 <b>가로 한 줄에 몇 칸</b>이 쓰였는지 한 층씩 적어 보세요. 가장자리는 생각하지 않습니다.</p>${chain()}<button class="b" data-a="p2">풀링 2의 칸 열기</button>${HELP.back()}`,
+  why:()=>`${chain()}<p>빈 네모는 합성곱이 양 끝에서 새로 본 칸입니다. 세로도 똑같아서, 풀링 2의 한 칸은 사진의 <b>10×10픽셀</b>을 봅니다. 이 범위를 수용 영역이라고 합니다. 칸을 옮기며 사진 위의 테두리를 확인해 보세요.</p><div class="row"><button class="b" data-a="p2">풀링 2의 칸 열기</button><button class="b" data-a="redo4">처음부터 다시 풀기</button></div>`},
+ {t:'점수와 확률',ask:'점수 차이가 작은 예측을 그대로 믿어도 될까요? 노트북의 보류 기준과 이어서 써 보세요.',opts:['오른다','그대로다','내려간다'],right:1,
+  body:()=>`<p>모델이 내는 것은 확률이 아니라 두 점수입니다. 소프트맥스가 이를 합이 1인 확률로 바꿉니다.</p><p>Mola와 Pabda 점수에 <b>똑같이 1을 더하면</b> Mola 확률은 어떻게 될까요?</p>${radios(['오른다','그대로다','내려간다'])}`,
+  why:()=>{const [a,b]=A.fc,p=softmax(A.fc)[0]*100;return `<table><tr><th></th><th>Mola</th><th>Pabda</th><th>Mola 확률</th></tr><tr><td>지금</td><td>${f(a)}</td><td>${f(b)}</td><td>${f(p,1)}%</td></tr><tr><td>1씩 더함</td><td>${f(a+1)}</td><td>${f(b+1)}</td><td>${f(p,1)}%</td></tr></table><p style="margin-top:10px">확률은 <b>두 점수의 차이</b>로만 정해집니다. 차이가 0에 가까우면 50%에 가깝습니다. 사진 10에서 확인해 보세요.</p><button class="b" data-a="p10">사진 10 열기</button>${HELP.soft()}`}},
+ {t:'학습 전후',ask:'중간 단계의 정확도만 보고 학습을 멈췄다면 어떤 판단을 하게 됐을까요?',opts:['단계마다 꾸준히 오른다','오르내리다가 높아진다','처음부터 높고 거의 그대로다'],right:1,
+  body:()=>`<p>같은 학습 사진 240장을 다섯 번 반복해 학습했습니다. 검증 사진 61장의 정확도는 0단계부터 5단계까지 어떻게 변했을까요?</p>${radios(['단계마다 꾸준히 오른다','오르내리다가 높아진다','처음부터 높고 거의 그대로다'])}${HELP.epoch()}`,
+  why:()=>`<div class="acc">${FISH.steps.map((s,i)=>`<button data-step="${i}"><span>${i}단계</span><span><u style="width:${s.valid/61*100}%"></u>${s.valid} / 61장${s.saidPabda===0?' · 모두 Mola로 답함':s.saidPabda===61?' · 모두 Pabda로 답함':''}</span></button>`).join('')}</div><p style="margin-top:10px">0단계의 36장은 한 어종만 답해서 얻은 점수입니다. 2~3단계는 반대쪽으로 쏠렸습니다. 노트북 4장의 설명처럼 <b>한 번에 움직이는 폭이 크면</b> 이렇게 출렁일 수 있습니다. 줄을 눌러 단계를 바꾸고 점수와 지도를 비교해 보세요.</p>${HELP.epoch()}`},
+ {t:'사진 가리기',ask:'모델은 무엇을 보고 두 어종을 구별했나요? 다른 곳에서 찍은 사진에도 이 모델을 믿고 쓸 수 있을까요?',lab:true,opts:['주로 물고기','주로 바탕','둘 다 비슷하게'],
+  body:()=>st.rec[7]?`<p>내 가설: <b>${esc(st.rec[7].g)}</b></p>`+labHTML()+(st.done[7]?essay(7)+(st.model[7]?`<div class="fb"><p><b>검증 사진 61장으로 넓혀 보면</b></p><p>물고기를 자동으로 구분해 바탕만 파랑으로 바꾸자, Mola로 답하던 34장이 <b>모두</b> Pabda로 바뀌었습니다. 반대로 Pabda 사진 25장의 바탕을 청록으로 바꿨을 때는 2장만 바뀌었습니다.</p><p><b>회색도 중립이 아닙니다.</b> 회색뿐인 빈 사진을 넣어도 이 모델은 Pabda라고 답합니다. 가려서 점수가 바뀌었다면, 가린 곳이 중요해서인지 덮은 색 때문인지 색을 바꿔 확인해야 합니다. (모두 처음 모델의 학습 5단계 기준)</p></div>`:''):''):
+   `<p>이제 사진을 직접 가려 가며 모델이 무엇을 보는지 알아봅니다. <b>아래에서 하나만 고르면 바로 칠할 수 있습니다.</b></p><p>이 모델은 무엇을 보고 두 어종을 구별할까요? 지금 드는 생각을 고르세요.</p><div class="row">${['주로 물고기','주로 바탕','둘 다 비슷하게'].map((t,i)=>`<button class="b" data-hyp="${i}">${t}</button>`).join('')}</div>`},
+ {t:'속지 않는 모델 만들기',ask:'어떤 방법이 바탕색에 덜 속게 했나요? 근거가 된 숫자와 아직 믿기 어려운 점을 함께 적어 보세요.',make:true,
+  body:()=>makeHTML()+(st.done[8]?essay(8):'')}];
+const essay=id=>`<div class="fb"><label for="n${id}">${M[id-1].ask}</label><textarea id="n${id}" data-n="${id}" placeholder="내 말로 적기">${esc(st.note[id]||'')}</textarea>${compare(id)}${id<M.length?'<button class="b go" style="margin-top:12px" data-a="next">다음 과제</button>':''}</div>`;
+const mbody=()=>{const id=tab+1,m=M[tab];return `<h2>${m.t}</h2>`+(st.done[id]&&!m.lab&&!m.make&&!(id===4&&redo)?verdict(id)+m.why()+essay(id):m.body())};
+/* ---------- 과제 7: 사진 가리기 ---------- */
+// 4×4칸씩 가장 효과가 큰 곳을 골라 가렸을 때 예측이 뒤집힌 칸 수 (학습 5단계, 976칸까지 시도, 0은 실패)
+const PAR={gray:[80,0,16,16,32,48,80,48,16,0,0,0],cyan:[0,512,16,0,0,0,0,32,32,624,912,704],blue:[496,976,16,48,192,288,688,32,64,0,0,0]};
+const KIND={fish:'물고기만',bg:'바탕만',part:'일부'};
+const gapOf=o=>o.fc[0]-o.fc[1],signed=v=>(v>0?'+':'')+f(v,2),who=v=>v>=0?'Mola':'Pabda';
+const seg=(name,a)=>`<div class="seg">${a.map(([v,t])=>`<button data-${name}="${v}">${t}</button>`).join('')}</div>`;
+const labHTML=()=>`${st.runs.length?'<button class="b" data-t="7" style="margin-bottom:10px">과제 8로 돌아가기</button>':''}<p>붓으로 사진을 가리면 신경망이 곧바로 다시 계산합니다. 신경망 지도도 함께 바뀝니다.</p>
+  <div class="cover"><div class="paint" id="paint" tabindex="0" role="application" aria-label="사진 가리기. 화살표 키로 붓을 옮기고 스페이스로 칠합니다"><canvas id="pc"></canvas><canvas id="po" width="192" height="256"></canvas><i></i></div>
+  <div class="tools"><div><span>도구</span>${seg('tool',[['on','가리기'],['off','지우개']])}</div><div><span>붓 크기 (칸)</span>${seg('bz',[[1,1],[3,3],[7,7],[13,13]])}</div>
+  <div><span>덮는 색</span>${seg('fc',Object.entries(FILL).map(([k,[n,c]])=>[k,`<em style="background:rgb(${c})"></em>${n}`]))}<small>청록은 Mola, 파랑은 Pabda 사진의 바탕색</small></div>
+  <div class="row"><button class="b" data-a="mundo">되돌리기</button><button class="b" data-a="minv">가린 곳 뒤집기</button><button class="b" data-a="mclear">모두 지우기</button></div></div></div>
+  <div class="ends"><span>Pabda 쪽</span><span>Mola 쪽</span></div><div class="axis" aria-hidden="true"><u id="g0"></u><u id="g1"></u></div><p id="gtext" style="margin-top:8px"></p>${HELP.gap()}
+  <div class="fb"><p><b>해볼 실험</b></p><p>① 사진 A에서 물고기만 <b>청록</b>으로 덮어 지우기<br>② ‘가린 곳 뒤집기’를 누르고 <b>파랑</b>을 골라, 물고기는 두고 바탕만 바꾸기<br>③ 사진 D에서도 물고기와 바탕을 바꿔 보기<br>④ 도전: 가장 적은 칸을 가려 예측 뒤집기</p>
+  <p class="note" id="par"></p><p>결과를 볼 때마다 무엇을 가렸는지 골라 저장하세요. 물고기와 바탕 실험이 하나씩 모이면 결론을 적을 수 있습니다.</p>
+  <div class="row">${Object.entries(KIND).map(([k,n])=>`<button class="b" data-kind="${k}">${n} 가린 결과 저장</button>`).join('')}</div><div id="exps" style="margin-top:10px"></div></div>`;
+function drawLab(){if(!$('paint'))return;
+  paint($('pc'),'in',-1,1);const g=$('po').getContext('2d');g.clearRect(0,0,192,256);g.fillStyle='rgba(255,255,255,.8)';
+  mask.forEach((m,i)=>{const y=i/48|0,x=i%48;if(m&&(x+y)%2===0)g.fillRect(x*4+1.5,y*4+1.5,1.2,1.2)}); // 덮는 색이 바탕과 같아도 가린 곳이 보이도록 점 표시
+  for(const [k,v] of [['tool',tool],['bz',size],['fc',fill]])for(const b of document.querySelectorAll(`[data-${k}]`))b.setAttribute('aria-pressed',b.dataset[k]===String(v));
+  const a=gapOf(base),b=gapOf(A),n=count(),X=v=>50+Math.max(-1,Math.min(1,v/3))*50+'%',flip=who(a)!==who(b),key=`${FISH.photos[photo].no}-${brain||step}-${fill}`;
+  $('g0').style.left=X(a);$('g1').style.left=X(b);$('g1').hidden=!n;
+  $('gtext').innerHTML=n?`Mola 점수에서 Pabda 점수를 뺀 값: 원본(흰 점) ${signed(a)} → 지금(붉은 점) <b>${signed(b)}</b><br>가린 곳 ${n.toLocaleString()}칸, 사진의 ${f(n/30.72,1)}%. ${flip?`<b class="bad">예측이 ${who(b)}로 뒤집혔습니다.</b>`:`예측은 ${who(b)} 그대로입니다.`}`:`원본의 점수 차는 ${signed(a)}, 예측은 ${who(a)}입니다. 사진 위를 문질러 보세요.`;
+  if(n&&flip&&!(st.best[key]<=n))st.best[key]=n;
+  const c=PAR[fill][photo];$('par').textContent=`이 사진을 ${FILL[fill][0]}으로 뒤집은 내 최소 기록: ${st.best[key]?st.best[key]+'칸':'아직 없음'}`+(!brain&&step===5?(c?` · 컴퓨터가 4×4칸씩 골라 가린 기록: ${c}칸`:' · 컴퓨터는 976칸을 가려도 뒤집지 못했습니다'):'');
+  for(const b of document.querySelectorAll('[data-kind]'))b.disabled=!n;
+  const h=st.exp.length?`<table><tr><th>사진</th><th>가린 곳</th><th>점수 차</th><th>예측</th><th></th></tr>${st.exp.map((e,i)=>`<tr><td>${esc(e.p)}${e.m?'<br><small>새 모델</small>':''}</td><td>${KIND[e.k]}, ${FILL[e.c][0]} ${+e.n}칸</td><td>${signed(+e.a)} → ${signed(+e.b)}</td><td>${who(e.a)===who(e.b)?'그대로':`<b>${who(e.b)}로 바뀜</b>`}</td><td><button class="x" data-del="${i}" aria-label="이 결과 지우기">×</button></td></tr>`).join('')}</table>`:'';
+  if(h!==best0||!$('exps').firstChild){best0=h;$('exps').innerHTML=h}}
+let queued=false;const recalc=()=>{if(queued)return;queued=true;requestAnimationFrame(()=>{queued=false;setInput(count()?maskedInput():inputs[photo],!count())})};
+const keepUndo=()=>{undo.push(mask.slice());if(undo.length>60)undo.shift()};
+function stamp(r,q){const h=size>>1;for(let y=Math.max(0,r-h);y<=Math.min(63,r+h);y++)for(let x=Math.max(0,q-h);x<=Math.min(47,q+h);x++)mask[y*48+x]=tool==='on'?1:0}
+function ring(){const i=$('paint')?.lastElementChild;if(i)place(i,'in',pen[0]-(size>>1),pen[1]-(size>>1),size,size)}
+const cellAt=e=>{const b=$('paint').getBoundingClientRect(),c=(v,n)=>Math.max(0,Math.min(n-1,Math.floor(v*n)));return [c((e.clientY-b.top)/b.height,64),c((e.clientX-b.left)/b.width,48)]};
+let stroke=false;
+document.addEventListener('pointerdown',e=>{const p=e.target.closest('#paint');if(!p||e.button)return;p.setPointerCapture(e.pointerId);stroke=true;keepUndo();pen=cellAt(e);stamp(...pen);ring();recalc()});
+document.addEventListener('pointermove',e=>{if(!e.target.closest?.('#paint'))return;const to=cellAt(e);
+  if(stroke){const n=Math.max(1,Math.abs(to[0]-pen[0]),Math.abs(to[1]-pen[1]));for(let i=1;i<=n;i++)stamp(Math.round(pen[0]+(to[0]-pen[0])*i/n),Math.round(pen[1]+(to[1]-pen[1])*i/n));recalc()}
+  pen=to;ring()});
+for(const t of ['pointerup','pointercancel'])document.addEventListener(t,()=>{stroke=false});
+
+/* 주관식 비교용: h 힌트, a 모범 답안, k 핵심 */
+const ANS=[
+ {h:'곱하기, 더하기, 편향, ReLU 순서로 적어 보세요. 0이 된 칸은 ReLU에 들어가기 전 값의 부호가 무엇이었나요?',
+  a:'3×3 창에 놓인 빨강·초록·파랑 입력값 27개에 필터의 가중치를 각각 곱해 모두 더하고, 편향을 보탰다. 이 값이 양수면 그대로 출력이 되고, 0 이하면 ReLU가 0으로 바꾼다. 0이 된 칸은 입력이 비어 있어서가 아니라, 더한 값이 음수였기 때문에 0이다.',
+  k:['입력과 가중치를 곱해 모두 더했다','편향을 보탰다','더한 값이 0 이하라서 ReLU가 0으로 바꿨다']},
+ {h:'물고기가 가운데 있는 사진 A와 왼쪽 위에 있는 사진 33을 비교해 보세요. 칸마다 가중치가 달랐다면 무엇을 다시 배워야 할까요?',
+  a:'물고기가 사진 어디에 있어도 같은 필터로 같은 무늬를 찾을 수 있다. 칸마다 가중치가 달랐다면 같은 무늬를 위치마다 따로 배워야 했을 것이다. 배울 숫자도 688,128개가 아니라 224개면 되므로, 사진 240장처럼 적은 자료로도 학습하기 쉽다.',
+  k:['위치가 달라도 같은 무늬를 찾는다','위치마다 따로 배우지 않아도 된다','배울 숫자가 크게 줄어든다']},
+ {h:'네 값 중 어떤 값이 남았나요? 그 값이 네 칸 중 어디에 있었는지는 출력만 보고 알 수 있나요?',
+  a:'2×2 구역에서 가장 강한 반응과 그 구역의 대략적인 위치는 남는다. 나머지 세 값과, 가장 큰 값이 네 칸 중 어디에 있었는지는 사라진다. 그 대신 지도가 작아져 다음 층의 계산이 줄고, 무늬가 구역 안에서 조금 움직여도 출력이 그대로다.',
+  k:['가장 큰 값이 남는다','나머지 세 값과 정확한 위치는 사라진다','지도가 작아지거나 작은 움직임에 덜 흔들린다']},
+ {h:'합성곱 1의 한 칸과 풀링 2의 한 칸을 차례로 눌러, 사진 위 흰 테두리의 크기를 비교해 보세요.',
+  a:'뒤쪽 칸은 사진의 더 넓은 부분을 본다. 합성곱 1의 한 칸은 3×3픽셀을 보지만 풀링 2의 한 칸은 10×10픽셀을 본다. 또 앞 층의 지도 여러 장을 함께 쓰기 때문에, 작은 무늬를 조합한 더 복잡한 모양에 반응할 수 있다.',
+  k:['더 넓은 범위를 본다 (3×3 → 10×10)','앞 층에서 찾은 무늬를 조합한다']},
+ {h:'점수 차이가 0에 가까우면 확률은 몇 %쯤인가요? 이런 사진을 자동으로 답하지 않고 보류하면 무엇을 얻고 무엇을 잃을까요?',
+  a:'그대로 믿기 어렵다. 점수 차이가 작으면 확률이 50%에 가까워, 사진이 조금만 달라져도 예측이 뒤집힐 수 있다. 그래서 차이가 기준보다 작은 사진은 보류하고 사람이 확인하는 편이 낫다. 다만 기준을 높일수록 자동으로 답하는 사진이 줄어들고, 차이가 크다고 해서 반드시 정답인 것도 아니다.',
+  k:['차이가 작으면 확률이 50%에 가깝다','기준보다 작으면 보류한다','보류를 늘리면 자동으로 답하는 사진이 줄어든다']},
+ {h:'2단계에서 멈춘 사람과 4단계에서 멈춘 사람은 이 모델을 각각 어떻게 평가할까요? 0단계의 36장은 실력이었나요?',
+  a:'2~3단계에서 멈췄다면 이 모델은 어종을 구별하지 못한다고 판단했을 것이고, 4단계만 봤다면 완벽하다고 믿었을 것이다. 0단계는 모두 Mola라고 답했는데도 36장을 맞혔으므로, 정확도만으로는 구별을 배웠는지 알 수 없다. 여러 단계의 변화와 어종별로 맞힌 수를 함께 봐야 한다.',
+  k:['어느 단계에서 멈추느냐에 따라 판단이 달라진다','한 어종만 답해도 정확도가 어느 정도 나온다','어종별 결과나 여러 단계를 함께 본다']},
+ {h:'물고기를 지운 사진과 바탕만 바꾼 사진 중 어느 쪽에서 예측이 바뀌었나요? 두 어종의 사진은 각각 어떤 바탕에서 찍혔나요?',
+  a:'이 모델은 바탕색의 영향을 크게 받는다. 사진 A는 물고기를 바탕색으로 지워도 Mola라고 답했지만, 물고기를 그대로 두고 바탕만 파랑으로 바꾸면 Pabda로 바뀌었다. 다만 바탕만 보는 것은 아니다. Pabda 사진은 바탕을 청록으로 바꿔도 대부분 Pabda로 남는다. 두 어종을 서로 다른 바탕에서 찍었기 때문에 모델이 쉬운 단서를 배운 것이다. 다른 바탕에서 찍은 사진에서는 같은 정확도를 기대하기 어려우므로, 어종마다 여러 바탕에서 찍은 사진으로 다시 학습하고 확인해야 한다.',
+  k:['물고기를 지워도 예측이 남는 경우가 있다','바탕색만 바꿔도 예측이 달라진다','물고기의 영향도 있다','다른 바탕에서 찍은 사진으로 확인해야 한다']},
+ {h:'‘그대로 40단계’와 ‘사진마다 무작위 40단계’를 나란히 보세요. 원래 사진의 점수만 봤다면 어느 모델을 골랐을까요? 무작위로 바꾸고 5단계만 학습했을 때는 어땠나요?',
+  a:'사진마다 바탕을 무작위로 바꾸고 40단계 학습한 모델이 바탕색에 가장 덜 속았다. 사진을 그대로 쓴 모델은 원래 사진 61장을 모두 맞혔지만, 바탕을 맞바꾸자 한 장도 맞히지 못했다. 무작위로 바꾼 모델은 원래 사진에서 55장, 맞바꾼 사진에서 57장을 맞혔다. 원래 사진의 점수는 조금 낮아졌지만 바탕이 달라져도 버틴다. 서로 맞바꿔 학습하면 지름길의 방향만 반대로 바뀐다. 무작위 방법도 5단계로는 모자라 모두 Mola라고 답했으니 더 오래 학습해야 했다. 다만 학습할 때마다 결과가 달라 잘 안 된 경우도 있었고, 바탕은 합성한 단색이며, Pabda가 더 크게 찍힌 것 같은 다른 지름길이 남아 있을 수 있다. 다른 곳에서 찍은 사진으로 확인해야 한다.',
+  k:['무작위로 바꾸고 충분히 학습한 모델이 덜 속았다','원래 사진의 점수만으로는 속는지 알 수 없다','맞바꾸기는 지름길의 방향만 바꾼다','학습할 때마다 결과가 다르거나 다른 단서가 남아 있을 수 있다']}];
+/* ---------- 과제 8: 바탕을 바꿔 다시 학습한 모델 비교 ---------- */
+const WAYS={orig:['그대로','사진을 고치지 않음'],swap:['서로 맞바꾸기','Mola는 파랑, Pabda는 청록'],gray:['모두 회색','어종과 상관없이 같은 색'],rand:['사진마다 무작위','볼 때마다 새로운 색']};
+const GUESS=[['20장 이하',0,20],['21~45장',21,45],['46장 이상',46,61]];
+let way='orig',ep=5,guess8=-1,tint8=[];
+// 단계마다 학습 사진에서 잰 손실. 초깃값을 바꿔 20번 학습한 값의 가운데 값 (0단계 = 학습 전)
+const LOSS={"orig":[0.694,0.661,0.648,0.647,0.603,0.498,0.548,0.505,0.395,0.35,0.439,0.285,0.229,0.087,0.044,0.035,0.03,0.023,0.02,0.018,0.015,0.011,0.009,0.008,0.007,0.006,0.006,0.005,0.005,0.004,0.004,0.004,0.003,0.003,0.003,0.003,0.002,0.002,0.002,0.002,0.002],"swap":[0.693,0.667,0.651,0.631,0.634,0.62,0.496,0.568,0.488,0.408,0.324,0.37,0.245,0.167,0.139,0.092,0.05,0.035,0.025,0.019,0.016,0.011,0.01,0.008,0.007,0.006,0.005,0.005,0.004,0.004,0.003,0.003,0.003,0.003,0.003,0.002,0.002,0.002,0.002,0.002,0.002],"gray":[0.693,0.68,0.677,0.674,0.672,0.67,0.668,0.666,0.664,0.661,0.658,0.655,0.65,0.646,0.641,0.634,0.629,0.622,0.614,0.607,0.6,0.591,0.581,0.57,0.556,0.546,0.528,0.522,0.509,0.485,0.485,0.461,0.449,0.445,0.431,0.418,0.41,0.407,0.382,0.367,0.377],"rand":[0.693,0.679,0.676,0.674,0.671,0.667,0.665,0.662,0.658,0.653,0.652,0.646,0.644,0.638,0.632,0.625,0.622,0.608,0.602,0.591,0.579,0.581,0.564,0.561,0.552,0.528,0.515,0.527,0.507,0.501,0.504,0.44,0.44,0.462,0.441,0.395,0.407,0.399,0.41,0.379,0.352]};
+const LOSSSAY={orig:'5단계에 이미 배우기 시작했고, 20단계쯤이면 학습 사진을 거의 다 확실하게 맞힙니다. 바탕색만 봐도 답을 알 수 있어서 빨리 배웁니다.',swap:'색은 바뀌었지만 여전히 바탕색만 봐도 답을 알 수 있습니다. 그래서 "그대로"처럼 빨리 배웁니다.',gray:'바탕이 모두 같아서 바탕색으로는 답할 수 없습니다. 5단계에는 거의 배우지 못했고, 40단계에도 아직 배우는 중입니다.',rand:'바탕색이 정답과 상관없어서 물고기를 보고 구별해야 합니다. 더 어려운 문제라 5단계에는 거의 배우지 못했고, 40단계에도 아직 배우는 중입니다.'};
+const PAIR={orig:'바탕색이라는 지름길을 더 확실하게 외운 것입니다. 오래 학습한다고 덜 속게 되는 것은 아닙니다.',swap:'이번에는 "파랑이면 Mola"라는 반대쪽 지름길을 더 확실하게 외웠습니다.',gray:'바탕색에 기대지 못해 물고기를 보기 시작했습니다. 다만 회색 바탕만 보고 배워서, 다른 바탕색에서는 결과가 덜 안정적입니다.',rand:'5단계에는 모든 원래 사진에 Mola라고만 답했습니다. 맞힌 36장은 Mola 사진의 수입니다. 물고기를 보고 구별하려면 더 오래 배워야 했습니다.'};
+const probOf=v=>{const p=Math.exp(-v)*100;return p>=99?'99% 이상':`약 ${p.toFixed(0)}%`},lossAt=e=>`손실 ${LOSS[way][e].toFixed(LOSS[way][e]<.01?3:2)}, 정답에 준 확률 ${probOf(LOSS[way][e])}`;
+const LX=e=>34+e*7.3,LY=v=>14+(.8-v)*170;
+function drawLoss(){if(!$('loss')||$('loss').dataset.w===way)return;$('loss').dataset.w=way;const a=LOSS[way];
+  $('lossway').textContent=WAYS[way][0];$('losssay').innerHTML=`<b>5단계:</b> ${lossAt(5)}<br><b>40단계:</b> ${lossAt(40)}<br>${LOSSSAY[way]}`;$('lossat').textContent='그림을 누르면 그 단계의 값이 나옵니다.';
+  $('loss').innerHTML=`<svg viewBox="0 0 344 188" role="img" aria-label="학습 단계에 따른 손실. 학습 전 ${a[0]}, 5단계 ${a[5]}, 10단계 ${a[10]}, 20단계 ${a[20]}, 40단계 ${a[40]}">${[0,.2,.4,.6,.8].map(v=>`<path class="g" d="M34 ${LY(v)}H326"/><text x="28" y="${LY(v)+4}" text-anchor="end">${v}</text>`).join('')}
+    <path class="half" d="M34 ${LY(.693)}H326"/><text x="326" y="${LY(.693)-5}" text-anchor="end">0.69 찍는 수준</text>${[0,5,20,40].map(e=>`<text x="${LX(e)}" y="168" text-anchor="middle" ${e===5||e===40?'class="k"':''}>${e}</text>`).join('')}<text x="180" y="184" text-anchor="middle">학습 단계</text>
+    <path class="up" d="M${LX(5)} ${LY(0)}V${LY(a[5])}"/><path class="ln" d="M${a.map((v,e)=>`${LX(e).toFixed(1)} ${LY(v).toFixed(1)}`).join('L')}"/>${[5,40].map(e=>`<circle class="pt" cx="${LX(e)}" cy="${LY(a[e])}" r="5"/>`).join('')}<circle class="at" r="4" cx="-9" cy="-9"/></svg>`}
+for(const n of ['pointermove','pointerdown'])document.addEventListener(n,ev=>{const v=ev.target.closest?.('#loss svg');if(!v)return;const b=v.getBoundingClientRect(),e=Math.max(0,Math.min(40,Math.round(((ev.clientX-b.left)/b.width*344-34)/7.3))),c=v.querySelector('.at');
+  c.setAttribute('cx',LX(e));c.setAttribute('cy',LY(LOSS[way][e]));$('lossat').textContent=`${e?e+'단계':'학습 전'}: ${lossAt(e)}`});
+const pair=w=>{const a=ROBUST.models[w+'-5'],b=ROBUST.models[w+'-40'],has=e=>st.runs.some(x=>x.k===`${w}-${e}`),n=has(5)?40:5;
+  return has(5)&&has(40)?more('pair',`"${WAYS[w][0]}"를 5단계에서 40단계로 늘리면 무엇이 달라졌나요?`,`<p>원래 사진은 <b>${a.orig} → ${b.orig}장</b>, 맞바꾼 바탕은 <b>${a.swap} → ${b.swap}장</b>입니다. ${PAIR[w]}</p>`):`<p class="note">같은 바탕으로 ${n}단계도 해보면 학습 길이에 따른 차이를 비교할 수 있습니다.</p>`};
+const wayName=k=>{const [w,e]=k.split('-');return `${WAYS[w][0]} ${e}단계`};
+const fishAt=ROBUST.masks.map(m=>{const u=bytes(m);return i=>u[i>>3]>>(7-(i&7))&1});
+const makeHTML=()=>`<p>과제 7에서 본 문제를 고쳐 봅니다. <b>학습 사진의 바탕만</b> 바꿔 다시 학습하면 바탕색에 덜 속을까요?${st.done[7]?'':' 과제 7의 사진 가리기를 먼저 해보면 왜 필요한지 더 잘 알 수 있습니다.'}</p>
+  <p style="margin:0"><b>학습 사진의 바탕</b></p><div class="ways">${Object.entries(WAYS).map(([k,[a,b]])=>`<button data-way="${k}">${a}<small>${b}</small></button>`).join('')}</div>
+  <div class="prev" aria-hidden="true">${[0,3,1,10].map(i=>`<div><canvas data-pv="${i}" width="48" height="64"></canvas>${LAB[FISH.photos[i].truth]}</div>`).join('')}</div>
+  <p style="margin:0 0 6px"><b>학습 단계</b></p>${seg('ep',[[5,'5단계'],[40,'40단계']])}<p class="note" id="epnote" style="margin:8px 0"></p>${HELP.steps()}${HELP.made()}
+  <p style="margin:0 0 6px;border-top:1.5px solid var(--ink);padding-top:14px"><b>시험:</b> Mola는 파랑, Pabda는 청록으로 <b>바탕을 맞바꾼 검증 사진</b> 61장 중 몇 장을 맞힐까요?</p>${seg('gs',GUESS.map((g,i)=>[i,g[0]]))}
+  <button class="b go" id="train" data-a="train" style="margin-top:12px">학습 결과 보기</button>
+  <div id="runs" aria-live="polite" style="margin-top:12px"></div>${HELP.tests()}`;
+function drawMake(){if(!$('train'))return;
+  for(const [k,v] of [['way',way],['ep',ep],['gs',guess8]])for(const b of document.querySelectorAll(`[data-${k}]`))b.setAttribute('aria-pressed',b.dataset[k]===String(v));
+  $('train').disabled=guess8<0;drawLoss();
+  $('epnote').textContent=ep===5?'사진 240장을 5번 되풀이해 보며 가중치를 50번 고친 모델입니다.':'5단계 모델을 이어서 학습해, 240장을 모두 40번 보고 가중치를 400번 고친 모델입니다.';
+  document.querySelectorAll('[data-pv]').forEach((cv,n)=>{const i=+cv.dataset.pv,x=inputs[i],c=way==='swap'?FILL[FISH.photos[i].truth?'cyan':'blue'][1]:way==='gray'?FILL.gray[1]:tint8[n],g=cv.getContext('2d'),im=g.createImageData(48,64);
+    for(let p=0;p<3072;p++){for(let k=0;k<3;k++)im.data[p*4+k]=way==='orig'||fishAt[i](p)?x[k*3072+p]*255:c[k];im.data[p*4+3]=255}g.putImageData(im,0,0)});
+  const cell=(m,t)=>`<td><b>${m[t]}</b><small>${m.runs[t][0]}~${m.runs[t][2]}, 가운데 ${m.runs[t][1]}</small></td>`,last=st.runs.at(-1);
+  const h=st.runs.length?`${(()=>{const m=ROBUST.models[last.k],g=GUESS[last.g],ok=m.swap>=g[1]&&m.swap<=g[2];return `<p class="${ok?'good':'bad'}">${ok?'예상이 맞았습니다.':'예상과 다릅니다.'} ${wayName(last.k)} 모델은 맞바꾼 사진 61장 중 ${m.swap}장을 맞혔습니다.${m.pabda===0?' 그런데 모든 원래 사진에 Mola라고 답했습니다.':''}</p>`})()}
+    <table class="runs"><tr><th>학습 방법</th><th>원래 사진</th><th>맞바꾼 바탕</th><th>무작위 바탕</th></tr>${st.runs.map(e=>{const m=ROBUST.models[e.k];return `<tr><td>${wayName(e.k)}<br><button class="b" data-use="${e.k}" ${brain===e.k?'disabled':''}>${brain===e.k?'사용 중':'탐색기에 넣기'}</button></td>${cell(m,'orig')}${cell(m,'swap')}${cell(m,'rand')}</tr>`}).join('')}</table>
+    <p class="note" style="margin-top:8px">61장 중 맞힌 수. 작은 글씨는 초깃값을 바꿔 20번 학습한 결과의 범위와 가운데 값입니다.</p>${pair(last.k.split('-')[0])}
+    ${brain?'<p>새 모델이 탐색기에 들어갔습니다. 사진을 가려 정말 덜 속는지 직접 확인해 보세요. <button class="b" data-a="lab">과제 7로 가서 가려 보기</button></p>':''}
+    ${st.runs.length<3?`<p>${3-st.runs.length}가지를 더 비교하면 결론을 적을 수 있습니다.</p>`:''}`:'';
+  if($('runs').dataset.h!==h){$('runs').innerHTML=h;$('runs').dataset.h=h}}
+const wrote=id=>(st.note[id]||'').trim().length>=10;
+function compare(id){const x=ANS[id-1],can=wrote(id)||st.hint[id];
+  return `<div class="row">${st.hint[id]?'':'<button class="b" data-a="hint">힌트 보기</button>'}${st.model[id]?'':`<button class="b" id="mb" data-a="model" ${can?'':'disabled'}>모범 답안과 비교</button>`}</div>
+  ${!can&&!st.model[id]?'<p class="note" id="mbn" style="margin-top:8px">내 답을 한 줄 적거나 힌트를 보면 모범 답안을 열 수 있습니다.</p>':''}
+  ${st.hint[id]?`<p style="margin-top:10px"><b>힌트</b> ${x.h}</p>`:''}
+  ${st.model[id]?`<div class="model"><p><b>모범 답안</b></p><p>${x.a}</p></div><p>표현은 달라도 됩니다. <b>내 답에 들어 있는 핵심</b>에 표시하고, 빠진 것이 있으면 내 답을 고쳐 보세요.</p>${x.k.map((t,i)=>`<label class="opt"><input type="checkbox" id="q${id}${i}" data-q="${i}" ${st.chk[id]?.[i]?'checked':''}>${t}</label>`).join('')}`:''}`}
+let drawn='';
+function mission(){const keep=document.activeElement?.id;
+  $('tabs').innerHTML=M.map((x,i)=>`<button role="tab" id="t${i}" data-t="${i}" aria-selected="${i===tab}" aria-label="과제 ${i+1} ${x.t}" class="${st.done[i+1]?'ok':''}">${i+1}</button>`).join('');
+  const h=mbody();
+  if(h!==drawn){drawn=h;$('mbody').innerHTML=h} // 고르던 답이 지워지지 않도록 바뀐 때만 다시 그림
+  drawLab();drawMake();
+  if(keep&&/^t\d$/.test(keep))$(keep).focus()}
+const lines=i=>{const r=st.rec[i+1],n=st.note[i+1];return [r&&(M[i].lab?`내 가설: ${r.g}`:M[i].make?`첫 예상: ${r.g} (${r.ok?'맞음':'다름'})`:`내 예측: ${r.g} (${r.ok?'맞음':'다름'})`),...(M[i].make?st.runs.map(e=>{const m=ROBUST.models[e.k];return `결과: ${wayName(e.k)}, 61장 중 원래 ${m.orig} / 맞바꾼 바탕 ${m.swap} / 무작위 바탕 ${m.rand}`}):M[i].lab?st.exp.map(e=>`실험: 사진 ${e.p}, ${KIND[e.k]} ${FILL[e.c][0]}으로 ${e.n}칸 가림 (${e.m?'새 모델 '+wayName(e.m):`학습 ${e.s}단계`}), 점수 차 ${signed(+e.a)} → ${signed(+e.b)}, 예측 ${who(e.a)===who(e.b)?'그대로':who(e.b)+'로 바뀜'}`):[]),n&&`내 설명: ${n}`].filter(Boolean)};
+function log(){$('items').innerHTML=M.map((m,i)=>`<li><b>${i+1}. ${m.t}${st.done[i+1]?' ✓':''}</b>${esc(lines(i).join('\n')||'아직 기록이 없습니다.')}</li>`).join('')}
+
+/* ---------- 조작 ---------- */
+const narrow=()=>innerWidth<720;
+document.addEventListener('click',e=>{const t=e.target.closest('button,.big');if(!t)return;const d=t.dataset,a=d.a;
+  if(t.classList.contains('map')||t.id==='big'){const b=t.getBoundingClientRect(),l=t.id==='big'?sel.l:d.l,c=t.id==='big'?sel.ch:Math.max(0,+d.c),{h,w}=L[l],
+      lim=(v,n)=>Math.min(n-1,Math.max(0,Math.floor(v*n))),kb=e.detail===0;
+    select({l,ch:c,r:kb?h>>1:lim((e.clientY-b.top)/b.height,h),q:kb?w>>1:lim((e.clientX-b.left)/b.width,w)});
+    if(narrow()&&t.id!=='big')$('insp').scrollIntoView()}
+  else if(d.i&&t.parentNode.id==='photos'){setPhoto(+d.i)}
+  else if(d.i){step=+d.i;brain=null;load()}
+  else if(d.step){step=+d.step;brain=null;load()}
+  else if(d.s){select({l:'fc',ch:+d.s,r:0,q:0});if(narrow())$('insp').scrollIntoView()}
+  else if(d.tool){tool=d.tool;drawLab()}
+  else if(d.bz){size=+d.bz;ring();drawLab()}
+  else if(d.fc){fill=d.fc;recalc()}
+  else if(d.kind){const p=FISH.photos[photo];st.exp.push({p:p.name,k:d.kind,c:fill,n:count(),a:gapOf(base),b:gapOf(A),s:step,m:brain});
+    if(['fish','bg'].every(k=>st.exp.some(e=>e.k===k)))st.done[7]=1;refresh()}
+  else if(d.del){st.exp.splice(+d.del,1);refresh()}
+  else if(a==='mundo'){if(undo.length){mask=undo.pop();recalc()}}
+  else if(a==='mclear'){if(count()){keepUndo();mask.fill(0);recalc()}}
+  else if(a==='minv'){keepUndo();mask=mask.map(v=>1-v);recalc()}
+  else if(d.hyp){rec(7,M[6].opts[+d.hyp],false);refresh();show($('paint'))}
+  else if(a==='lab'){tab=6;mission();save();show($('paint')||$('mbody'))}
+  else if(d.t){tab=+d.t;mission();save()}
+  else if(d.ch){shown=+d.ch;inspect()}
+  else if(d.way){way=d.way;tint8=[0,1,2,3].map(()=>[0,1,2].map(()=>Math.random()*255));guess8=-1;drawMake()}
+  else if(d.ep){ep=+d.ep;guess8=-1;drawMake()}
+  else if(d.gs){guess8=+d.gs;drawMake()}
+  else if(d.use){brain=d.use;load()}
+  else if(a==='orig'){brain=null;load()}
+  else if(a==='train'){const k=`${way}-${ep}`,g=GUESS[guess8],n=ROBUST.models[k].swap;rec(8,`${wayName(k)}, 맞바꾼 바탕에서 ${g[0]}`,n>=g[1]&&n<=g[2]);
+    st.runs=st.runs.filter(e=>e.k!==k).concat({k,g:guess8});guess8=-1;if(st.runs.length>=3)st.done[8]=1;mission();log();save()}
+  else if(d.g){const k=calc(),ok=(d.g==='v')===(k.z>0); // 음수 칸의 첫 버튼은 부호를 뺀 값이라, 직접 더해 봐야 고를 수 있음
+    rec(1,`${d.g==='v'?f(Math.abs(k.z),3):'0'} 선택 (더한 값 ${f(k.z,3)}, 출력 ${f(k.out,3)})`,ok);open=true;
+    msg=ok?'<p class="good">맞았습니다.</p>':`<p class="bad">다른 쪽이 답입니다. ${k.z>0?'더한 값이 양수라 0으로 바뀌지 않습니다.':'더한 값이 음수라 그 크기와 상관없이 0이 됩니다.'} 새 칸에서 다시 해보세요.</p>`;
+    if(ok){st.c[k.z>0?'pos':'zero']=1;if(st.c.pos&&st.c.zero)st.done[1]=1}refresh()}
+  else if(d.m){const m=+d.m,k=cur().fc.k;let b=0,j=-1;for(let i=0;i<192;i++){const v=Math.abs(A.p2[m*192+i]*k[sel.ch*3072+m*192+i]);if(v>j){j=v;b=i}}select({l:'p2',ch:m,r:b/12|0,q:b%12})}
+  else if(d.v){const v=four(sel),m=Math.max(...v),ok=v[+d.v]===m,real=clear(sel);
+    if(real)rec(3,`${f(v[+d.v],3)} (네 값: ${v.map(x=>f(x,3)).join(', ')})`,ok);
+    if(ok){open=true;msg='<p class="good">맞았습니다.</p>';if(real&&!st.done[3]){st.c.pool=(st.c.pool||0)+1;if(st.c.pool>=2)st.done[3]=1}}
+    else msg='<p class="bad" style="margin-top:10px">더 큰 값이 있습니다. 네 값을 다시 비교해 보세요.</p>';refresh()}
+  else if(a==='u')nudge(-1,0);else if(a==='d')nudge(1,0);else if(a==='l')nudge(0,-1);else if(a==='r')nudge(0,1);
+  else if(a==='cp'||a==='cn'){const n=L[sel.l].c;select({...sel,ch:(sel.ch+(a==='cn'?1:n-1))%n})}
+  else if(a==='open'){open=true;msg='';inspect()}
+  else if(a==='back')$('net').scrollIntoView();
+  else if(a==='fc'){freshConv();toInsp()}else if(a==='fp'){freshPool();toInsp()}
+  else if(a==='c24'){select({l:'c1',ch:0,r:32,q:24});toInsp()}
+  else if(a==='p2'){select({l:'p2',ch:sel.l==='p2'?sel.ch:strong(),r:8,q:6});toInsp()}
+  else if(a==='p10'){setPhoto(FISH.photos.findIndex(p=>p.no===10))}
+  else if(a==='rfopen')step4()
+  else if(a==='redo4'){redo=1;st.c.chain=0;st.c.first=[];hint4='';refresh();$('rfa').focus()}
+  else if(a==='hint'||a==='model'){st[a][tab+1]=1;mission();save()}
+  else if(a==='next'){tab++;mission();save();$('mission').scrollIntoView({block:'nearest'})}
+  else if(a==='submit'){const id=tab+1;
+    if(id===2){const v=[...document.querySelectorAll('[name=k]:checked')].map(x=>x.value);if(!v.length)return;rec(2,v.join(', '),v.join()==='가중치,편향');select({l:'c1',ch:0,r:32,q:24})}
+    else{const v=document.querySelector('[name=o]:checked');if(!v)return;rec(id,M[tab].opts[+v.value],+v.value===M[tab].right);finish(id)}}
+});
+// 이미 보이면 화면을 움직이지 않고, 안 보일 때만 과제 제목이 위에 오도록 부드럽게 옮긴다
+function show(e){const b=e.getBoundingClientRect();if(b.top>=0&&Math.min(b.bottom,b.top+300)<=innerHeight)return;
+  const t=$('mbody').getBoundingClientRect().top+scrollY-16;scrollTo({top:t,behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'auto':'smooth'})}
+const toInsp=()=>{if(narrow())$('insp').scrollIntoView()};
+const strong=()=>{let b=0,v=-1;for(let i=0;i<A.p2.length;i++)if(A.p2[i]>v){v=A.p2[i];b=i}return b/192|0};
+document.addEventListener('submit',e=>{e.preventDefault();
+  const num=i=>{const s=$(i).value.trim().replace('−','-').replace(',','.');return s===''?NaN:Number(s)};
+  if(e.target.id==='rf'){const v=num('rfa');if(!Number.isFinite(v))return;const i=sofar()+1,c=CH[i];(st.c.first??=[])[i]??=v;
+    if(v===c.v)return step4();
+    hint4=c.h[v]||c.d;mission();save();$('rfa').focus()}
+});
+document.addEventListener('input',e=>{const n=e.target.dataset.n;if(n){st.note[n]=e.target.value;log();save();if($('mb')){const can=wrote(n)||!!st.hint[n];$('mb').disabled=!can;if($('mbn'))$('mbn').hidden=can}drawn=mbody()}});
+document.addEventListener('change',e=>{const q=e.target.dataset.q;if(q!==undefined){(st.chk[tab+1]??={})[q]=e.target.checked;save()}
+  if(e.target.id==='direct'){st.direct=e.target.checked;open=st.direct;inspect();save();$('direct').focus()}});
+document.addEventListener('toggle',e=>{const id=e.target.dataset?.more;if(id&&e.target.isConnected){st.more[id]=e.target.open;save();if(e.target.closest('#mbody'))drawn=mbody()}
+  if(e.target.id==='relu'&&e.target.isConnected){st.reluOpen=e.target.open;save()}},true);
+document.addEventListener('keydown',e=>{const k={ArrowUp:[-1,0],ArrowDown:[1,0],ArrowLeft:[0,-1],ArrowRight:[0,1]}[e.key];if(e.target.id==='paint'&&(k||e.key===' ')){e.preventDefault();if(k)pen=[Math.max(0,Math.min(63,pen[0]+k[0])),Math.max(0,Math.min(47,pen[1]+k[1]))];else{keepUndo();stamp(...pen);recalc()}ring();return}
+  if(k&&e.target.id==='big'){e.preventDefault();nudge(...k);$('big').focus()}});
+$('copy').onclick=async()=>{const p=FISH.photos[photo],t=`## CNN 탐색기 학습 기록\n\n- 사용한 사진: ${p.id} (정답 ${LAB[p.truth]}), ${brain?'새 모델 '+wayName(brain):`학습 ${step}단계`}\n- 점수: Mola ${A.fc[0].toFixed(4)}, Pabda ${A.fc[1].toFixed(4)}\n\n`+M.map((m,i)=>`### ${i+1}. ${m.t}\n${lines(i).map(x=>'- '+x).join('\n')||'- 아직 기록 없음'}`).join('\n\n');
+  try{await navigator.clipboard.writeText(t);$('copied').textContent='복사했습니다.'}catch{$('raw').hidden=false;$('raw').value=t;$('raw').select();$('copied').textContent='아래 글을 직접 복사하세요.'}};
+let sure=0;$('reset').onclick=()=>{if(Date.now()-sure>4000){sure=Date.now();$('copied').textContent='한 번 더 누르면 예측과 설명이 모두 지워집니다.';return}sure=0;st=blank();moved=null;redo=0;hint4='';guess8=-1;brain=null;tab=0;mask.fill(0);undo=[];$('copied').textContent='지웠습니다.';load()};
+const ro=new ResizeObserver(()=>{$('net').style.setProperty('--stick',Math.min(16,innerHeight-$('net').offsetHeight-16)+'px');if(A)wires()});ro.observe($('net'));
+
+function boot(d){if(d?.st){st=revive(d.st);photo=d.photo;step=d.step;brain=d.brain||null;sel=d.sel;tab=d.tab;if(d.mask){fill=d.fill;mask=Uint8Array.from(d.mask,Number)}}load()}
+window.cnn={forward,nets,inputs,setInput,get activations(){return A}}; // 콘솔에서 값을 꺼내 볼 때 사용
+window.claude?.hot?.ready?window.claude.hot.ready(boot):boot();
+}
+</script>
+</body>
+</html>
